@@ -1,0 +1,3 @@
+# config.js 含你專案嘅公開設定值；唔想公開就唔好 commit（GitHub Pages 部署見 README 兩個做法）
+.DS_Store
+node_modules/
