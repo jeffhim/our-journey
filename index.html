@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Our Journey — 小謙與小亂嘅秘密空間</title>
+<meta name="description" content="小謙與小亂嘅秘密空間">
+<meta name="theme-color" content="#a8d8ea">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Our Journey">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+<script src="config.js" onerror="window.__ojConfigMissing=true"></script>
+</head>
+<body>
+<div id="bgLayer" aria-hidden="true"></div>
+<div id="bgOverlay" aria-hidden="true"></div>
+
+<!-- 登入畫面 -->
+<section id="authView" class="auth-view" hidden>
+  <div class="auth-card">
+    <img class="auth-avatar" src="assets/icons/icon-192.png" alt="小奶奶">
+    <h1>Our Journey</h1>
+    <p class="subtitle">小謙與小亂嘅秘密空間</p>
+    <div id="setupNotice" class="notice" hidden>
+      未設定 Supabase：請跟 README 複製 <code>config.example.js</code> 做 <code>config.js</code>，填入你嘅 Supabase URL、anon key 同 VAPID public key。
+    </div>
+    <form id="authForm">
+      <label>電郵<input id="authEmail" type="email" autocomplete="email" required placeholder="you@example.com"></label>
+      <label>密碼<input id="authPassword" type="password" autocomplete="current-password" placeholder="用 magic link 就唔使填"></label>
+      <button type="submit" class="btn btn-primary" id="signInBtn">登入</button>
+      <button type="button" class="btn btn-pink" id="magicLinkBtn">寄 magic link 俾我</button>
+      <button type="button" class="btn btn-ghost" id="signUpBtn">第一次用？建立帳戶</button>
+    </form>
+    <p id="authMsg" class="auth-msg" role="status"></p>
+    <p class="auth-hint">登入一次之後會自動記住，下次開 app 直接入，唔使揀身份。</p>
+  </div>
+</section>
+
+<!-- 主 app -->
+<div id="appView" hidden>
+  <header class="app-header">
+    <div>
+      <h1>Our Journey</h1>
+      <p class="subtitle">小謙與小亂嘅秘密空間</p>
+    </div>
+    <button id="headerMe" class="header-me" type="button" aria-label="去設定">
+      <img id="headerMeAvatar" alt="">
+      <span id="headerMeName"></span>
+    </button>
+  </header>
+
+  <main id="tabRoot">
+    <!-- 主頁 -->
+    <section class="tab-page" data-tab="home">
+      <div class="card hero-card">
+        <div class="couple-row">
+          <figure><img id="homeAvatarA" class="avatar-lg" alt=""><figcaption id="homeNameA"></figcaption></figure>
+          <div class="heart" aria-hidden="true">♥</div>
+          <figure><img id="homeAvatarB" class="avatar-lg" alt=""><figcaption id="homeNameB"></figcaption></figure>
+        </div>
+        <p class="days-line">一齊 <strong id="daysTogether">—</strong> 日</p>
+        <p class="days-sub" id="daysSinceText"></p>
+        <div class="chip-row" id="anniversaryChips"></div>
+      </div>
+      <div class="card">
+        <h2>家務積分</h2>
+        <div class="points-row">
+          <div class="points-box blue"><span id="pointsNameA"></span><strong id="pointsA">0</strong><small>分</small></div>
+          <div class="points-box pink"><span id="pointsNameB"></span><strong id="pointsB">0</strong><small>分</small></div>
+        </div>
+        <button class="btn btn-primary" data-goto="chores" type="button">去做家務賺分</button>
+      </div>
+      <div class="card">
+        <h2>即將到來</h2>
+        <ul id="upcomingList" class="plain-list"></ul>
+      </div>
+    </section>
+
+    <!-- 聊天 -->
+    <section class="tab-page" data-tab="chat" hidden>
+      <div id="chatList" class="chat-list"></div>
+      <div id="stickerPanel" class="sticker-panel" hidden></div>
+      <form id="chatForm" class="chat-form">
+        <button type="button" id="stickerToggle" class="icon-btn" aria-label="Sticker">☺</button>
+        <label class="icon-btn" aria-label="Send 相">▣
+          <input id="chatPhotoInput" type="file" accept="image/*" hidden>
+        </label>
+        <input id="chatInput" type="text" placeholder="打啲嘢俾佢…" autocomplete="off">
+        <button type="submit" class="btn btn-primary btn-send">Send</button>
+      </form>
+      <p class="hint">相片：對方儲存落手機之後，雲端原圖會自動刪除，只留細縮圖，慳儲存空間。</p>
+    </section>
+
+    <!-- 日曆 -->
+    <section class="tab-page" data-tab="calendar" hidden>
+      <div class="card">
+        <div class="cal-head">
+          <button id="calPrev" class="icon-btn" type="button" aria-label="上個月">‹</button>
+          <h2 id="calTitle"></h2>
+          <button id="calNext" class="icon-btn" type="button" aria-label="下個月">›</button>
+        </div>
+        <div class="cal-legend">
+          <span><i class="dot together"></i>一齊</span>
+          <span><i class="dot me"></i><span id="legendMe">我</span></span>
+          <span><i class="dot partner"></i><span id="legendPartner">佢</span></span>
+        </div>
+        <div class="chip-row" id="calFilters">
+          <button type="button" class="chip active" data-filter="all">全部</button>
+          <button type="button" class="chip" data-filter="together">一齊</button>
+          <button type="button" class="chip" data-filter="me">我</button>
+          <button type="button" class="chip" data-filter="partner">佢</button>
+        </div>
+        <div id="calGrid" class="cal-grid"></div>
+      </div>
+      <div class="card">
+        <div class="row-between"><h2 id="calDayTitle">活動</h2>
+        <button id="addEventBtn" class="btn btn-primary btn-small" type="button">＋ 新增活動</button></div>
+        <ul id="eventList" class="plain-list"></ul>
+      </div>
+    </section>
+
+    <!-- 家務 -->
+    <section class="tab-page" data-tab="chores" hidden>
+      <div class="card">
+        <h2>發佈家務任務</h2>
+        <form id="choreForm" class="stack-form">
+          <input id="choreTitle" required placeholder="例如：洗碗、晾衫、清天竺鼠籠">
+          <div class="form-row">
+            <label>積分<input id="chorePoints" type="number" min="1" max="1000" value="20" required></label>
+            <label>限期<input id="choreDue" type="datetime-local"></label>
+          </div>
+          <button class="btn btn-primary" type="submit">發佈任務</button>
+        </form>
+      </div>
+      <div class="card"><h2>等緊做</h2><ul id="choreOpenList" class="plain-list"></ul></div>
+      <div class="card"><h2>等對方確認</h2><ul id="chorePendingList" class="plain-list"></ul></div>
+      <div class="card">
+        <h2>積分兌換獎勵</h2>
+        <div id="rewardGrid" class="reward-grid"></div>
+        <form id="rewardForm" class="stack-form">
+          <div class="form-row">
+            <input id="rewardTitle" placeholder="新獎勵，例如：請飲珍珠奶茶" required>
+            <input id="rewardCost" type="number" min="1" value="50" required aria-label="所需積分">
+          </div>
+          <button class="btn btn-pink" type="submit">新增獎勵</button>
+        </form>
+        <h3>兌換記錄</h3>
+        <ul id="redemptionList" class="plain-list"></ul>
+      </div>
+    </section>
+
+    <!-- 設定 -->
+    <section class="tab-page" data-tab="settings" hidden>
+      <div class="card">
+        <h2>帳戶</h2>
+        <p id="accountInfo" class="hint"></p>
+        <button id="logoutBtn" class="btn btn-ghost" type="button">登出</button>
+      </div>
+      <div class="card">
+        <h2>我嘅設定</h2>
+        <form id="profileForm" class="stack-form">
+          <label>我嘅用戶名<input id="myUsername" maxlength="30" required></label>
+          <label>我嘅照片<input id="myAvatarInput" type="file" accept="image/*"></label>
+          <button class="btn btn-primary" type="submit">儲存</button>
+        </form>
+        <p class="hint">你只可以改自己嘅用戶名同照片；對方嗰邊會顯示你揀嘅名同相。</p>
+        <div class="partner-display">
+          <img id="partnerAvatar" class="avatar-md" alt="">
+          <div><strong id="partnerName"></strong><p class="hint">對方（只顯示，唔改得）</p></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>我哋嘅背景相</h2>
+        <form id="backgroundForm" class="stack-form">
+          <label>背景照片（雙方都可以改）<input id="backgroundInput" type="file" accept="image/*"></label>
+          <label>遮罩濃度<input id="backgroundOverlay" type="range" min="0" max="90" value="55"></label>
+          <div class="form-row">
+            <button class="btn btn-primary" type="submit">儲存背景</button>
+            <button class="btn btn-ghost" id="backgroundRemove" type="button">移除背景</button>
+          </div>
+        </form>
+      </div>
+      <div class="card">
+        <h2>通知</h2>
+        <p class="hint">iPhone 要先將 app 加到主畫面，再由主畫面圖示開，先可以收 push 通知。</p>
+        <button id="notifyBtn" class="btn btn-pink" type="button">開啟通知</button>
+        <p id="notifyStatus" class="hint" role="status"></p>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tab-bar" aria-label="分頁">
+    <button type="button" data-tab-btn="home" class="active"><span>⌂</span>主頁</button>
+    <button type="button" data-tab-btn="chat"><span>💬</span>聊天</button>
+    <button type="button" data-tab-btn="calendar"><span>▦</span>日曆</button>
+    <button type="button" data-tab-btn="chores"><span>✓</span>家務<span id="choreBadge" class="badge" hidden></span></button>
+    <button type="button" data-tab-btn="settings"><span>⚙</span>設定</button>
+  </nav>
+</div>
+
+<!-- 活動表單 -->
+<dialog id="eventDialog">
+  <form id="eventForm" method="dialog" class="stack-form">
+    <div class="row-between"><h2 id="eventDialogTitle">新增活動</h2>
+    <button type="button" class="icon-btn" id="eventClose" aria-label="關閉">✕</button></div>
+    <div class="segmented" role="group" aria-label="邊個嘅活動">
+      <button type="button" data-owner="together" class="active">一齊</button>
+      <button type="button" data-owner="me">我</button>
+      <button type="button" data-owner="partner">佢</button>
+    </div>
+    <label>標題<input id="eventTitle" required placeholder="標題"></label>
+    <label>類別
+      <select id="eventCategory">
+        <option>約會</option><option>紀念日</option><option>工作</option>
+        <option>屋企</option><option>旅行</option><option>其他</option>
+      </select>
+    </label>
+    <label>地點<input id="eventLocation" placeholder="地點"></label>
+    <label class="switch-row">全日<input id="eventAllDay" type="checkbox" role="switch"></label>
+    <label>開始<input id="eventStart" type="datetime-local" required></label>
+    <label>結束<input id="eventEnd" type="datetime-local" required></label>
+    <label>重複
+      <select id="eventRepeat">
+        <option value="none">唔重複</option><option value="daily">每日</option>
+        <option value="weekly">每星期</option><option value="monthly">每月</option>
+        <option value="yearly">每年</option>
+      </select>
+    </label>
+    <label>提醒
+      <select id="eventReminder">
+        <option value="">唔提醒</option><option value="0">活動開始時</option>
+        <option value="60">早 1 小時</option><option value="1440">早 1 日</option>
+        <option value="10080">早 1 星期</option>
+      </select>
+    </label>
+    <label>備忘<textarea id="eventMemo" rows="3" placeholder="備忘"></textarea></label>
+    <div class="form-row">
+      <button type="submit" class="btn btn-primary" id="eventSave">儲存</button>
+      <button type="button" class="btn btn-danger" id="eventDelete" hidden>刪除</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" hidden></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
