@@ -1,0 +1,734 @@
+import {
+  MET_DATE, WEDDING_DATE, daysTogether, daysUntilAnniversary, formatDateHK,
+  formatDateTimeHK, toLocalInputValue, expandEvents, computePoints,
+  escapeHtml, urlBase64ToUint8Array,
+} from './utils.js';
+import { STICKERS, stickerSvg } from './stickers.js';
+
+const cfg = window.OUR_JOURNEY_CONFIG || {};
+const configured = Boolean(cfg.supabaseUrl && cfg.supabaseAnonKey
+  && !cfg.supabaseUrl.includes('YOUR-PROJECT'));
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+
+const state = {
+  supabase: null, user: null, me: null, partner: null, couple: null,
+  profiles: [], messages: [], events: [], chores: [], rewards: [], redemptions: [],
+  signedUrls: new Map(),
+  calCursor: new Date(), calSelected: new Date(), calFilter: 'all',
+  eventOwner: 'together', editingEventId: null,
+};
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => { t.hidden = true; }, 3200);
+}
+
+/* ---------- 分頁切換：永遠由頂部開始 ---------- */
+function switchTab(name) {
+  $$('.tab-page').forEach((p) => { p.hidden = p.dataset.tab !== name; });
+  $$('[data-tab-btn]').forEach((b) => b.classList.toggle('active', b.dataset.tabBtn === name));
+  window.scrollTo(0, 0);
+  document.documentElement.scrollTop = 0;
+  document.body.scrollTop = 0;
+}
+$$('[data-tab-btn]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tabBtn)));
+$$('[data-goto]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.goto)));
+$('#headerMe').addEventListener('click', () => switchTab('settings'));
+
+/* ---------- Supabase ---------- */
+async function initSupabase() {
+  if (!configured) return null;
+  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  // persistSession 預設 true：登入一次，之後自動登入，唔使揀身份。
+  return createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+}
+
+async function notifyPartner(title, body) {
+  try {
+    await state.supabase.functions.invoke('send-push', {
+      body: { couple_id: state.couple.id, title, body, url: './' },
+    });
+  } catch { /* push 失敗唔好阻住主流程 */ }
+}
+
+async function signedUrl(bucket, path) {
+  if (!path) return '';
+  const key = `${bucket}/${path}`;
+  if (state.signedUrls.has(key)) return state.signedUrls.get(key);
+  const { data } = await state.supabase.storage.from(bucket).createSignedUrl(path, 3600);
+  const url = data?.signedUrl || '';
+  if (url) state.signedUrls.set(key, url);
+  return url;
+}
+
+async function loadAll() {
+  const sb = state.supabase;
+  const cid = state.couple.id;
+  const [profiles, couple, messages, events, chores, rewards, redemptions] = await Promise.all([
+    sb.from('profiles').select('*').eq('couple_id', cid),
+    sb.from('couples').select('*').eq('id', cid).single(),
+    sb.from('messages').select('*').eq('couple_id', cid).order('created_at').limit(300),
+    sb.from('events').select('*').eq('couple_id', cid),
+    sb.from('chores').select('*').eq('couple_id', cid).order('created_at', { ascending: false }),
+    sb.from('rewards').select('*').eq('couple_id', cid).eq('active', true).order('cost'),
+    sb.from('redemptions').select('*').eq('couple_id', cid).order('created_at', { ascending: false }),
+  ]);
+  for (const r of [profiles, couple, messages, events, chores, rewards, redemptions]) {
+    if (r.error) throw r.error;
+  }
+  state.profiles = profiles.data;
+  state.couple = couple.data;
+  state.me = profiles.data.find((p) => p.id === state.user.id);
+  state.partner = profiles.data.find((p) => p.id !== state.user.id) || null;
+  state.messages = messages.data;
+  state.events = events.data;
+  state.chores = chores.data;
+  state.rewards = rewards.data;
+  state.redemptions = redemptions.data;
+  await renderAll();
+}
+
+function subscribeRealtime() {
+  const cid = state.couple.id;
+  const reload = () => loadAll().catch(() => {});
+  const channel = state.supabase.channel(`couple-${cid}`);
+  for (const table of ['messages', 'events', 'chores', 'rewards', 'redemptions', 'profiles']) {
+    channel.on('postgres_changes',
+      { event: '*', schema: 'public', table, filter: `couple_id=eq.${cid}` }, reload);
+  }
+  channel.on('postgres_changes',
+    { event: '*', schema: 'public', table: 'couples', filter: `id=eq.${cid}` }, reload);
+  channel.subscribe();
+}
+
+/* ---------- 渲染 ---------- */
+const profileA = () => state.profiles.find((p) => p.slot === 'a') || state.me;
+const profileB = () => state.profiles.find((p) => p.slot === 'b') || state.partner;
+const nameOf = (id) => state.profiles.find((p) => p.id === id)?.username || '佢';
+
+async function avatarUrl(profile) {
+  return profile?.avatar_path ? signedUrl('avatars', profile.avatar_path) : 'assets/icons/icon-192.png';
+}
+
+async function renderAll() {
+  await Promise.all([renderHeader(), renderHome(), renderChat(), renderCalendar(), renderChores(), renderSettings(), applyBackground()]);
+}
+
+async function renderHeader() {
+  $('#headerMeName').textContent = state.me?.username || '';
+  $('#headerMeAvatar').src = await avatarUrl(state.me);
+}
+
+async function applyBackground() {
+  const layer = $('#bgLayer');
+  if (state.couple?.background_path) {
+    layer.style.backgroundImage = `url("${await signedUrl('backgrounds', state.couple.background_path)}")`;
+  } else {
+    layer.style.backgroundImage = '';
+  }
+  const overlay = state.couple?.background_overlay ?? 0.55;
+  $('#bgOverlay').style.background = `rgba(255,255,255,${overlay})`;
+  $('#backgroundOverlay').value = Math.round(overlay * 100);
+}
+
+async function renderHome() {
+  const a = profileA(); const b = profileB();
+  $('#homeNameA').textContent = a?.username || '小謙';
+  $('#homeNameB').textContent = b?.username || '小亂';
+  $('#homeAvatarA').src = await avatarUrl(a);
+  $('#homeAvatarB').src = await avatarUrl(b);
+  $('#daysTogether').textContent = daysTogether();
+  $('#daysSinceText').textContent = `由 ${formatDateHK(new Date(`${MET_DATE}T00:00:00`))} 相識嗰日計起`;
+  const met = daysUntilAnniversary(MET_DATE);
+  const wed = daysUntilAnniversary(WEDDING_DATE);
+  $('#anniversaryChips').innerHTML = `
+    <span class="chip static">相識 ${met.years} 週年 · ${met.days === 0 ? '就係今日' : `仲有 ${met.days} 日`}</span>
+    <span class="chip static">結婚 ${wed.years} 週年 · ${wed.days === 0 ? '就係今日' : `仲有 ${wed.days} 日`}</span>`;
+  $('#pointsNameA').textContent = a?.username || '小謙';
+  $('#pointsNameB').textContent = b?.username || '小亂';
+  $('#pointsA').textContent = a ? computePoints(a.id, state.chores, state.redemptions) : 0;
+  $('#pointsB').textContent = b ? computePoints(b.id, state.chores, state.redemptions) : 0;
+
+  const now = new Date();
+  const upcoming = expandEvents(state.events, now, new Date(now.getTime() + 60 * 86400000))
+    .filter((o) => o.end >= now).slice(0, 5);
+  $('#upcomingList').innerHTML = upcoming.length
+    ? upcoming.map((o) => `<li class="${o.event.owner_id === state.partner?.id ? 'pink' : ''}">
+        <strong>${escapeHtml(o.event.title)}</strong>
+        <div class="meta">${formatDateTimeHK(o.start.toISOString(), o.event.all_day)}${o.event.location ? ` · ${escapeHtml(o.event.location)}` : ''}</div></li>`).join('')
+    : '<li class="empty">未來 60 日未有活動，去日曆加啦</li>';
+}
+
+/* ---------- 聊天 ---------- */
+async function renderChat() {
+  const list = $('#chatList');
+  const parts = [];
+  for (const m of state.messages) {
+    const mine = m.sender_id === state.user.id;
+    const time = new Date(m.created_at).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' });
+    let inner = '';
+    if (m.kind === 'text') inner = escapeHtml(m.body);
+    else if (m.kind === 'sticker') inner = stickerSvg(m.sticker_id);
+    else if (m.kind === 'photo') {
+      const thumb = await signedUrl('chat-photos', m.photo_thumb_path);
+      inner = `<img class="photo" src="${thumb}" alt="相片">`;
+      if (!mine && m.photo_original_path && !m.photo_deleted_at) {
+        inner += `<button class="btn btn-pink btn-small" data-save-photo="${m.id}" type="button">儲存落我手機</button>
+          <span class="meta">儲存後雲端原圖會自動刪除</span>`;
+      } else if (m.photo_deleted_at) {
+        inner += '<span class="meta">原圖已儲存並刪除雲端副本</span>';
+      }
+    }
+    parts.push(`<div class="msg ${mine ? 'mine' : 'theirs'}">${inner}<span class="meta">${escapeHtml(nameOf(m.sender_id))} · ${time}</span></div>`);
+  }
+  list.innerHTML = parts.join('') || '<p class="empty">未有訊息，send 第一句啦</p>';
+  $$('[data-save-photo]').forEach((btn) => btn.addEventListener('click', () => savePhotoToPhone(btn.dataset.savePhoto)));
+}
+
+function resizeImage(file, maxSize, quality = 0.85) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('圖片處理失敗'))), 'image/jpeg', quality);
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+async function sendMessage(fields, pushBody) {
+  const { error } = await state.supabase.from('messages').insert({
+    couple_id: state.couple.id, sender_id: state.user.id, ...fields,
+  });
+  if (error) { toast(`Send 唔到：${error.message}`); return false; }
+  notifyPartner(`${state.me.username} 傳訊息俾你`, pushBody);
+  await loadAll();
+  return true;
+}
+
+$('#chatForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = $('#chatInput');
+  const body = input.value.trim();
+  if (!body) return;
+  input.value = '';
+  await sendMessage({ kind: 'text', body }, body.slice(0, 80));
+});
+
+$('#stickerToggle').addEventListener('click', () => {
+  const panel = $('#stickerPanel');
+  panel.hidden = !panel.hidden;
+});
+$('#stickerPanel').innerHTML = STICKERS.map((s) =>
+  `<button type="button" data-sticker="${s.id}">${stickerSvg(s.id)}<small>${s.label}</small></button>`).join('');
+$$('[data-sticker]').forEach((btn) => btn.addEventListener('click', async () => {
+  $('#stickerPanel').hidden = true;
+  const label = STICKERS.find((s) => s.id === btn.dataset.sticker)?.label || 'sticker';
+  await sendMessage({ kind: 'sticker', sticker_id: btn.dataset.sticker }, `傳咗「${label}」sticker`);
+}));
+
+$('#chatPhotoInput').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  toast('上載緊相片…');
+  try {
+    const [original, thumb] = await Promise.all([resizeImage(file, 2048, 0.88), resizeImage(file, 320, 0.75)]);
+    const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const originalPath = `${state.couple.id}/${stamp}-original.jpg`;
+    const thumbPath = `${state.couple.id}/${stamp}-thumb.jpg`;
+    const storage = state.supabase.storage.from('chat-photos');
+    for (const [path, blob] of [[originalPath, original], [thumbPath, thumb]]) {
+      const { error } = await storage.upload(path, blob, { contentType: 'image/jpeg' });
+      if (error) throw error;
+    }
+    await sendMessage(
+      { kind: 'photo', photo_original_path: originalPath, photo_thumb_path: thumbPath },
+      '傳咗一張相俾你，撳入去儲存啦',
+    );
+  } catch (err) {
+    toast(`相片上載失敗：${err.message}`);
+  }
+});
+
+async function savePhotoToPhone(messageId) {
+  const m = state.messages.find((x) => x.id === messageId);
+  if (!m?.photo_original_path) return;
+  try {
+    const url = await signedUrl('chat-photos', m.photo_original_path);
+    const blob = await (await fetch(url)).blob();
+    const file = new File([blob], `our-journey-${Date.now()}.jpg`, { type: 'image/jpeg' });
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file] }); // iPhone：揀「儲存影像」入相簿
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = file.name;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+    // 儲存完成：刪雲端原圖，只留縮圖（慳 1 GB 免費空間）
+    await state.supabase.storage.from('chat-photos').remove([m.photo_original_path]);
+    const { error } = await state.supabase.from('messages')
+      .update({ photo_saved_at: new Date().toISOString(), photo_deleted_at: new Date().toISOString() })
+      .eq('id', m.id);
+    if (error) throw error;
+    state.signedUrls.delete(`chat-photos/${m.photo_original_path}`);
+    toast('儲存好啦，雲端原圖已刪除');
+    await loadAll();
+  } catch (err) {
+    if (err.name !== 'AbortError') toast(`儲存失敗：${err.message}`);
+  }
+}
+
+/* ---------- 日曆 ---------- */
+function ownerClass(event) {
+  if (!event.owner_id) return 'together';
+  return event.owner_id === state.user.id ? 'me' : 'partner';
+}
+function ownerLabel(event) {
+  if (!event.owner_id) return '一齊';
+  return nameOf(event.owner_id);
+}
+function filteredEvents() {
+  if (state.calFilter === 'all') return state.events;
+  return state.events.filter((e) => ownerClass(e) === state.calFilter);
+}
+
+function renderCalendar() {
+  $('#legendMe').textContent = state.me?.username || '我';
+  $('#legendPartner').textContent = state.partner?.username || '佢';
+  const cursor = state.calCursor;
+  const year = cursor.getFullYear(); const month = cursor.getMonth();
+  $('#calTitle').textContent = `${year}年${month + 1}月`;
+  const first = new Date(year, month, 1);
+  const gridStart = new Date(year, month, 1 - first.getDay());
+  const gridEnd = new Date(gridStart.getTime() + 42 * 86400000);
+  const occurrences = expandEvents(filteredEvents(), gridStart, gridEnd);
+  const today = new Date();
+  let html = ['日', '一', '二', '三', '四', '五', '六']
+    .map((d) => `<div class="cal-dow">${d}</div>`).join('');
+  for (let i = 0; i < 42; i += 1) {
+    const day = new Date(gridStart.getTime() + i * 86400000);
+    const dayOcc = occurrences.filter((o) => o.start <= new Date(day.getTime() + 86399999) && o.end >= day);
+    const classes = ['cal-day'];
+    if (day.getMonth() !== month) classes.push('other');
+    if (day.toDateString() === today.toDateString()) classes.push('today');
+    if (day.toDateString() === state.calSelected.toDateString()) classes.push('selected');
+    const dots = [...new Set(dayOcc.map((o) => ownerClass(o.event)))]
+      .map((c) => `<i class="dot ${c}"></i>`).join('');
+    html += `<button type="button" class="${classes.join(' ')}" data-day="${day.toISOString()}">
+      ${day.getDate()}<span class="cal-dots">${dots}</span></button>`;
+  }
+  $('#calGrid').innerHTML = html;
+  $$('[data-day]').forEach((btn) => btn.addEventListener('click', () => {
+    state.calSelected = new Date(btn.dataset.day);
+    renderCalendar();
+  }));
+
+  const sel = state.calSelected;
+  $('#calDayTitle').textContent = `${formatDateHK(sel)}嘅活動`;
+  const dayOcc = expandEvents(filteredEvents(), sel, new Date(sel.getTime() + 86399999))
+    .filter((o) => o.start <= new Date(sel.getTime() + 86399999) && o.end >= sel);
+  $('#eventList').innerHTML = dayOcc.length
+    ? dayOcc.map((o) => `<li class="${ownerClass(o.event) === 'partner' ? 'pink' : ''}">
+        <strong>${escapeHtml(o.event.title)}</strong>
+        <div class="meta"><i class="dot ${ownerClass(o.event)}"></i>${escapeHtml(ownerLabel(o.event))}
+        · ${o.event.all_day ? '全日' : formatDateTimeHK(o.start.toISOString())}
+        ${o.event.category ? ` · ${escapeHtml(o.event.category)}` : ''}
+        ${o.event.location ? ` · ${escapeHtml(o.event.location)}` : ''}</div>
+        ${o.event.memo ? `<div>${escapeHtml(o.event.memo)}</div>` : ''}
+        <div class="item-actions"><button class="btn btn-ghost btn-small" data-edit-event="${o.event.id}" type="button">修改</button></div>
+      </li>`).join('')
+    : '<li class="empty">呢日未有活動</li>';
+  $$('[data-edit-event]').forEach((btn) => btn.addEventListener('click', () => openEventDialog(btn.dataset.editEvent)));
+}
+
+$('#calPrev').addEventListener('click', () => {
+  state.calCursor = new Date(state.calCursor.getFullYear(), state.calCursor.getMonth() - 1, 1);
+  renderCalendar();
+});
+$('#calNext').addEventListener('click', () => {
+  state.calCursor = new Date(state.calCursor.getFullYear(), state.calCursor.getMonth() + 1, 1);
+  renderCalendar();
+});
+$$('#calFilters .chip').forEach((chip) => chip.addEventListener('click', () => {
+  state.calFilter = chip.dataset.filter;
+  $$('#calFilters .chip').forEach((c) => c.classList.toggle('active', c === chip));
+  renderCalendar();
+}));
+
+function setEventOwner(owner) {
+  state.eventOwner = owner;
+  $$('#eventDialog [data-owner]').forEach((b) => b.classList.toggle('active', b.dataset.owner === owner));
+  const meBtn = $('#eventDialog [data-owner="me"]');
+  const partnerBtn = $('#eventDialog [data-owner="partner"]');
+  meBtn.textContent = state.me?.username || '我';
+  partnerBtn.textContent = state.partner?.username || '佢';
+}
+$$('#eventDialog [data-owner]').forEach((b) => b.addEventListener('click', () => setEventOwner(b.dataset.owner)));
+
+function openEventDialog(eventId = null) {
+  state.editingEventId = eventId;
+  const dialog = $('#eventDialog');
+  const ev = eventId ? state.events.find((e) => e.id === eventId) : null;
+  $('#eventDialogTitle').textContent = ev ? '修改活動' : '新增活動';
+  $('#eventDelete').hidden = !ev;
+  setEventOwner(ev ? ownerClass(ev) : 'together');
+  $('#eventTitle').value = ev?.title || '';
+  $('#eventCategory').value = ev?.category || '約會';
+  $('#eventLocation').value = ev?.location || '';
+  $('#eventAllDay').checked = Boolean(ev?.all_day);
+  const start = ev ? new Date(ev.starts_at) : new Date(state.calSelected.setHours(19, 0, 0, 0));
+  const end = ev ? new Date(ev.ends_at) : new Date(start.getTime() + 3600000);
+  $('#eventStart').value = toLocalInputValue(start);
+  $('#eventEnd').value = toLocalInputValue(end);
+  $('#eventRepeat').value = ev?.repeat_rule || 'none';
+  $('#eventReminder').value = ev?.reminder_minutes == null ? '' : String(ev.reminder_minutes);
+  $('#eventMemo').value = ev?.memo || '';
+  dialog.showModal();
+}
+$('#addEventBtn').addEventListener('click', () => openEventDialog());
+$('#eventClose').addEventListener('click', () => $('#eventDialog').close());
+
+$('#eventForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const ownerId = state.eventOwner === 'together' ? null
+    : state.eventOwner === 'me' ? state.user.id : state.partner?.id;
+  const payload = {
+    couple_id: state.couple.id,
+    owner_id: ownerId,
+    title: $('#eventTitle').value.trim(),
+    category: $('#eventCategory').value,
+    location: $('#eventLocation').value.trim() || null,
+    all_day: $('#eventAllDay').checked,
+    starts_at: new Date($('#eventStart').value).toISOString(),
+    ends_at: new Date($('#eventEnd').value).toISOString(),
+    repeat_rule: $('#eventRepeat').value,
+    reminder_minutes: $('#eventReminder').value === '' ? null : Number($('#eventReminder').value),
+    memo: $('#eventMemo').value.trim() || null,
+  };
+  if (new Date(payload.ends_at) < new Date(payload.starts_at)) {
+    toast('結束時間唔可以早過開始時間'); return;
+  }
+  const sb = state.supabase;
+  const { error } = state.editingEventId
+    ? await sb.from('events').update(payload).eq('id', state.editingEventId)
+    : await sb.from('events').insert({ ...payload, created_by: state.user.id });
+  if (error) { toast(`儲存失敗：${error.message}`); return; }
+  $('#eventDialog').close();
+  notifyPartner('日曆更新', `${state.me.username} ${state.editingEventId ? '改咗' : '加咗'}活動「${payload.title}」`);
+  toast('活動儲存好啦');
+  await loadAll();
+});
+
+$('#eventDelete').addEventListener('click', async () => {
+  if (!state.editingEventId || !confirm('真係刪除呢個活動？')) return;
+  const { error } = await state.supabase.from('events').delete().eq('id', state.editingEventId);
+  if (error) { toast(`刪除失敗：${error.message}`); return; }
+  $('#eventDialog').close();
+  await loadAll();
+});
+
+/* ---------- 家務 ---------- */
+function renderChores() {
+  const open = state.chores.filter((c) => c.status === 'open');
+  const pending = state.chores.filter((c) => c.status === 'pending');
+  const waitingMe = pending.filter((c) => c.completed_by !== state.user.id).length;
+  const badge = $('#choreBadge');
+  badge.hidden = waitingMe === 0;
+  badge.textContent = waitingMe;
+
+  $('#choreOpenList').innerHTML = open.length ? open.map((c) => `<li>
+      <strong>${escapeHtml(c.title)}</strong> · ${c.points} 分
+      <div class="meta">${escapeHtml(nameOf(c.created_by))} 發佈${c.due_at ? ` · 限期 ${formatDateTimeHK(c.due_at)}` : ''}</div>
+      <div class="item-actions"><button class="btn btn-primary btn-small" data-complete-chore="${c.id}" type="button">我做完啦</button></div>
+    </li>`).join('') : '<li class="empty">冇等緊做嘅任務</li>';
+
+  $('#chorePendingList').innerHTML = pending.length ? pending.map((c) => {
+    const mine = c.completed_by === state.user.id;
+    return `<li class="pink"><strong>${escapeHtml(c.title)}</strong> · ${c.points} 分
+      <div class="meta">${escapeHtml(nameOf(c.completed_by))} 話做完，等對方確認</div>
+      ${mine ? '<div class="meta">等緊對方確認入分</div>' : `<div class="item-actions">
+        <button class="btn btn-primary btn-small" data-confirm-chore="${c.id}" type="button">確認完成，入分</button>
+        <button class="btn btn-ghost btn-small" data-reject-chore="${c.id}" type="button">未做得好，退回</button></div>`}
+    </li>`;
+  }).join('') : '<li class="empty">冇等確認嘅任務</li>';
+
+  const myPoints = computePoints(state.user.id, state.chores, state.redemptions);
+  $('#rewardGrid').innerHTML = state.rewards.length ? state.rewards.map((r) => `<div class="reward">
+      <strong>${escapeHtml(r.title)}</strong><span class="cost">${r.cost} 分</span>
+      <button class="btn btn-pink btn-small" data-redeem="${r.id}" type="button" ${myPoints < r.cost ? 'disabled' : ''}>
+        ${myPoints < r.cost ? `仲差 ${r.cost - myPoints} 分` : '兌換'}</button>
+    </div>`).join('') : '<p class="empty">未有獎勵，加一個啦</p>';
+
+  $('#redemptionList').innerHTML = state.redemptions.length
+    ? state.redemptions.slice(0, 10).map((r) => {
+      const reward = state.rewards.find((x) => x.id === r.reward_id);
+      return `<li class="${r.status === 'pending' ? 'pink' : ''}">
+        ${escapeHtml(nameOf(r.redeemed_by))} 兌換「${escapeHtml(reward?.title || '獎勵')}」（${r.cost} 分）
+        <div class="meta">${r.status === 'pending' ? '等對方兌現' : '已兌現'} · ${formatDateHK(new Date(r.created_at))}</div>
+        ${r.status === 'pending' && r.redeemed_by !== state.user.id
+          ? `<div class="item-actions"><button class="btn btn-primary btn-small" data-fulfill="${r.id}" type="button">我兌現咗啦</button></div>` : ''}
+      </li>`;
+    }).join('')
+    : '<li class="empty">未有兌換記錄</li>';
+
+  $$('[data-complete-chore]').forEach((b) => b.addEventListener('click', () => completeChore(b.dataset.completeChore)));
+  $$('[data-confirm-chore]').forEach((b) => b.addEventListener('click', () => confirmChore(b.dataset.confirmChore, true)));
+  $$('[data-reject-chore]').forEach((b) => b.addEventListener('click', () => confirmChore(b.dataset.rejectChore, false)));
+  $$('[data-redeem]').forEach((b) => b.addEventListener('click', () => redeemReward(b.dataset.redeem)));
+  $$('[data-fulfill]').forEach((b) => b.addEventListener('click', () => fulfillRedemption(b.dataset.fulfill)));
+}
+
+$('#choreForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const due = $('#choreDue').value;
+  const { error } = await state.supabase.from('chores').insert({
+    couple_id: state.couple.id,
+    title: $('#choreTitle').value.trim(),
+    points: Number($('#chorePoints').value),
+    due_at: due ? new Date(due).toISOString() : null,
+    created_by: state.user.id,
+  });
+  if (error) { toast(`發佈失敗：${error.message}`); return; }
+  e.target.reset(); $('#chorePoints').value = 20;
+  notifyPartner('新家務任務', `${state.me.username} 發佈咗新任務`);
+  await loadAll();
+});
+
+async function completeChore(id) {
+  const chore = state.chores.find((c) => c.id === id);
+  const { error } = await state.supabase.from('chores').update({
+    status: 'pending', completed_by: state.user.id, completed_at: new Date().toISOString(),
+  }).eq('id', id);
+  if (error) { toast(error.message); return; }
+  notifyPartner('家務等確認', `${state.me.username} 做完「${chore.title}」，等你確認入分`);
+  await loadAll();
+}
+
+async function confirmChore(id, ok) {
+  const chore = state.chores.find((c) => c.id === id);
+  const patch = ok
+    ? { status: 'confirmed', confirmed_by: state.user.id, confirmed_at: new Date().toISOString() }
+    : { status: 'open', completed_by: null, completed_at: null };
+  const { error } = await state.supabase.from('chores').update(patch).eq('id', id);
+  if (error) { toast(error.message); return; }
+  notifyPartner(ok ? '積分入賬' : '任務退回',
+    ok ? `「${chore.title}」確認完成，+${chore.points} 分` : `「${chore.title}」俾退回，要再做過`);
+  await loadAll();
+}
+
+$('#rewardForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const { error } = await state.supabase.from('rewards').insert({
+    couple_id: state.couple.id,
+    title: $('#rewardTitle').value.trim(),
+    cost: Number($('#rewardCost').value),
+    created_by: state.user.id,
+  });
+  if (error) { toast(error.message); return; }
+  e.target.reset(); $('#rewardCost').value = 50;
+  await loadAll();
+});
+
+async function redeemReward(id) {
+  const reward = state.rewards.find((r) => r.id === id);
+  const { error } = await state.supabase.from('redemptions').insert({
+    couple_id: state.couple.id, reward_id: id, redeemed_by: state.user.id, cost: reward.cost,
+  });
+  if (error) { toast(error.message); return; }
+  notifyPartner('獎勵兌換', `${state.me.username} 用 ${reward.cost} 分兌換「${reward.title}」，等你兌現`);
+  toast('兌換成功，等對方兌現');
+  await loadAll();
+}
+
+async function fulfillRedemption(id) {
+  const { error } = await state.supabase.from('redemptions').update({
+    status: 'fulfilled', fulfilled_by: state.user.id, fulfilled_at: new Date().toISOString(),
+  }).eq('id', id);
+  if (error) { toast(error.message); return; }
+  await loadAll();
+}
+
+/* ---------- 設定 ---------- */
+async function renderSettings() {
+  $('#accountInfo').textContent = `登入緊：${state.user?.email || ''}（${state.me?.username || ''}）`;
+  $('#myUsername').value = state.me?.username || '';
+  $('#partnerName').textContent = state.partner?.username || '未加入';
+  $('#partnerAvatar').src = await avatarUrl(state.partner);
+  updateNotifyStatus();
+}
+
+$('#profileForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const patch = { username: $('#myUsername').value.trim() };
+    const file = $('#myAvatarInput').files[0];
+    if (file) {
+      const blob = await resizeImage(file, 512, 0.85);
+      const path = `${state.couple.id}/${state.user.id}/avatar-${Date.now()}.jpg`;
+      const { error } = await state.supabase.storage.from('avatars')
+        .upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+      if (error) throw error;
+      patch.avatar_path = path;
+    }
+    // RLS 只容許改自己嗰行；對方名同相改唔到。
+    const { error } = await state.supabase.from('profiles').update(patch).eq('id', state.user.id);
+    if (error) throw error;
+    $('#myAvatarInput').value = '';
+    toast('儲存好啦');
+    await loadAll();
+  } catch (err) { toast(`儲存失敗：${err.message}`); }
+});
+
+$('#backgroundForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const patch = { background_overlay: Number($('#backgroundOverlay').value) / 100 };
+    const file = $('#backgroundInput').files[0];
+    if (file) {
+      const blob = await resizeImage(file, 1600, 0.85);
+      const path = `${state.couple.id}/background-${Date.now()}.jpg`;
+      const { error } = await state.supabase.storage.from('backgrounds')
+        .upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+      if (error) throw error;
+      patch.background_path = path;
+    }
+    const { error } = await state.supabase.from('couples').update(patch).eq('id', state.couple.id);
+    if (error) throw error;
+    $('#backgroundInput').value = '';
+    toast('背景更新好啦，雙方都見到');
+    await loadAll();
+  } catch (err) { toast(`儲存失敗：${err.message}`); }
+});
+
+$('#backgroundRemove').addEventListener('click', async () => {
+  const { error } = await state.supabase.from('couples')
+    .update({ background_path: null }).eq('id', state.couple.id);
+  if (error) { toast(error.message); return; }
+  await loadAll();
+});
+
+$('#logoutBtn').addEventListener('click', async () => {
+  await state.supabase.auth.signOut();
+  location.reload();
+});
+
+/* ---------- Push 通知 ---------- */
+function updateNotifyStatus() {
+  const el = $('#notifyStatus');
+  if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+    el.textContent = '呢個瀏覽器唔支援 push；iPhone 請加到主畫面再由圖示開啟（iOS 16.4+）。';
+    return;
+  }
+  el.textContent = Notification.permission === 'granted'
+    ? '通知已開啟。' : '通知未開啟，撳上面個掣開啟。';
+}
+
+$('#notifyBtn').addEventListener('click', async () => {
+  try {
+    if (!cfg.vapidPublicKey || cfg.vapidPublicKey.includes('YOUR-')) {
+      toast('未設定 VAPID public key，睇 README'); return;
+    }
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') { toast('你未允許通知'); updateNotifyStatus(); return; }
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(cfg.vapidPublicKey),
+    });
+    const json = subscription.toJSON();
+    const { error } = await state.supabase.from('push_subscriptions').upsert({
+      user_id: state.user.id, couple_id: state.couple.id, endpoint: json.endpoint,
+      p256dh: json.keys.p256dh, auth: json.keys.auth, user_agent: navigator.userAgent,
+    }, { onConflict: 'endpoint' });
+    if (error) throw error;
+    toast('通知開啟好啦');
+    updateNotifyStatus();
+  } catch (err) { toast(`開啟通知失敗：${err.message}`); }
+});
+
+/* ---------- 登入 ---------- */
+function authMessage(msg) { $('#authMsg').textContent = msg; }
+
+async function enterApp(session) {
+  state.user = session.user;
+  const { data: profile, error } = await state.supabase.rpc('claim_profile');
+  if (error) {
+    authMessage(`呢個電郵未獲授權入呢個秘密空間（${error.message}）。請確認 allowed_emails 已加入你嘅電郵。`);
+    await state.supabase.auth.signOut();
+    return;
+  }
+  state.couple = { id: profile.couple_id };
+  $('#authView').hidden = true;
+  $('#appView').hidden = false;
+  await loadAll();
+  subscribeRealtime();
+  switchTab('home');
+}
+
+function wireAuth() {
+  $('#authForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { data, error } = await state.supabase.auth.signInWithPassword({
+      email: $('#authEmail').value.trim(), password: $('#authPassword').value,
+    });
+    if (error) { authMessage(error.message); return; }
+    await enterApp(data.session);
+  });
+  $('#signUpBtn').addEventListener('click', async () => {
+    const password = $('#authPassword').value;
+    if (password.length < 8) { authMessage('密碼最少 8 個字，或者用 magic link。'); return; }
+    const { data, error } = await state.supabase.auth.signUp({
+      email: $('#authEmail').value.trim(), password,
+    });
+    if (error) { authMessage(error.message); return; }
+    if (data.session) await enterApp(data.session);
+    else authMessage('帳戶建立好啦，去電郵撳確認連結，再返嚟登入。');
+  });
+  $('#magicLinkBtn').addEventListener('click', async () => {
+    const email = $('#authEmail').value.trim();
+    if (!email) { authMessage('填咗電郵先。'); return; }
+    const { error } = await state.supabase.auth.signInWithOtp({
+      email, options: { emailRedirectTo: location.href },
+    });
+    authMessage(error ? error.message : 'Magic link 已寄出，去電郵撳連結登入。');
+  });
+}
+
+/* ---------- 啟動 ---------- */
+async function boot() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  $('#authView').hidden = false;
+  if (!configured) {
+    $('#setupNotice').hidden = false;
+    $$('#authForm button').forEach((b) => { b.disabled = true; });
+    return;
+  }
+  try {
+    state.supabase = await initSupabase();
+  } catch {
+    authMessage('載入唔到 Supabase 程式庫，檢查網絡再試。');
+    return;
+  }
+  wireAuth();
+  const { data } = await state.supabase.auth.getSession();
+  if (data.session) await enterApp(data.session); // 自動登入
+  state.supabase.auth.onAuthStateChange(async (event, session) => {
+    if (event === 'SIGNED_IN' && session && !state.user) await enterApp(session);
+  });
+}
+
+boot();
