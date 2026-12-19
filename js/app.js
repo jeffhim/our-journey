@@ -8,7 +8,8 @@ import { STICKERS, stickerSvg } from './stickers.js';
 // 必須喺建立 Supabase client 之前記低：client 處理 recovery 連結後
 // 可能清走網址 hash，之後再讀 location.hash 就會錯過重設密碼狀態。
 const RECOVERY_AT_LOAD = location.hash.includes('type=recovery')
-  || new URLSearchParams(location.search).get('type') === 'recovery';
+  || new URLSearchParams(location.search).get('type') === 'recovery'
+  || new URLSearchParams(location.search).get('reset') === '1';
 if (RECOVERY_AT_LOAD) {
   try { sessionStorage.setItem('oj-password-recovery', '1'); } catch { /* 私隱模式 */ }
 }
@@ -711,7 +712,7 @@ function wireAuth() {
   $('#forgotPasswordBtn').addEventListener('click', async () => {
     const email = $('#authEmail').value.trim();
     if (!email) { authMessage('填咗電郵先。'); return; }
-    const { error } = await state.supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    const { error } = await state.supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname + '?reset=1' });
     authMessage(error ? error.message : '重設密碼電郵已寄出，去電郵撳連結，返嚟設定新密碼。');
   });
   $('#magicLinkBtn').addEventListener('click', async () => {
