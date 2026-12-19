@@ -178,3 +178,5 @@ dialog::backdrop{background:rgba(67,83,107,.35)}
 body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 
 [hidden]{display:none !important}
+
+html,body{overflow-x:hidden;max-width:100vw}*{box-sizing:border-box}img{max-width:100%}
