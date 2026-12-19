@@ -54,7 +54,9 @@ $('#headerMe').addEventListener('click', () => switchTab('settings'));
 /* ---------- Supabase ---------- */
 async function initSupabase() {
   if (!configured) return null;
-  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  // supabase-js 固定版本 2.120.1，自家託管（js/vendor/），唔經 CDN 載入。
+  const createClient = window.supabase?.createClient;
+  if (!createClient) throw new Error('supabase-js 未載入');
   // persistSession 預設 true：登入一次，之後自動登入，唔使揀身份。
   return createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
 }
