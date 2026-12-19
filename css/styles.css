@@ -240,3 +240,6 @@ dialog{max-height:calc(var(--app-height,100dvh) - 2rem);overflow-y:auto}
   .tab-page[data-tab="chat"]{padding-bottom:calc(5.6rem + env(safe-area-inset-bottom))}
   body.keyboard-open .tab-page[data-tab="chat"]{padding-bottom:.6rem}
 }
+
+/* v12: 鍵盤彈出時 app 跟住 visual viewport 頂部，輸入欄唔會彈到頂 */
+#appView{position:fixed;left:0;right:0;top:var(--app-top,0px)}

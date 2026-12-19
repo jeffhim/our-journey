@@ -60,6 +60,8 @@ function syncAppHeight() {
   const height = vv ? vv.height : window.innerHeight;
   if (height > baselineHeight) baselineHeight = height;
   document.documentElement.style.setProperty('--app-height', `${height}px`);
+  document.documentElement.style.setProperty(
+    '--app-top', `${vv ? vv.offsetTop : 0}px`);
   document.body.classList.toggle('keyboard-open', baselineHeight - height > 120);
   if (document.body.classList.contains('keyboard-open')) scrollChatToBottom();
 }
