@@ -43,10 +43,35 @@ function toast(msg) {
 function switchTab(name) {
   $$('.tab-page').forEach((p) => { p.hidden = p.dataset.tab !== name; });
   $$('[data-tab-btn]').forEach((b) => b.classList.toggle('active', b.dataset.tabBtn === name));
-  window.scrollTo(0, 0);
-  document.documentElement.scrollTop = 0;
-  document.body.scrollTop = 0;
+  const page = $(`.tab-page[data-tab="${name}"]`);
+  if (name === 'chat') scrollChatToBottom();
+  else if (page) page.scrollTop = 0;
 }
+function scrollChatToBottom() {
+  const list = $('#chatList');
+  if (list) list.scrollTop = list.scrollHeight;
+}
+/* 鍵盤彈出時 app 高度跟住 visual viewport，輸入欄貼住鍵盤頂。
+   iPhone standalone 有時 innerHeight 會同 visual viewport 一齊縮，
+   所以用見過嘅最大高度做基準嚟判斷鍵盤係咪彈咗出嚟。 */
+let baselineHeight = window.innerHeight;
+function syncAppHeight() {
+  const vv = window.visualViewport;
+  const height = vv ? vv.height : window.innerHeight;
+  if (height > baselineHeight) baselineHeight = height;
+  document.documentElement.style.setProperty('--app-height', `${height}px`);
+  document.body.classList.toggle('keyboard-open', baselineHeight - height > 120);
+  if (document.body.classList.contains('keyboard-open')) scrollChatToBottom();
+}
+window.addEventListener('orientationchange', () => {
+  setTimeout(() => { baselineHeight = window.innerHeight; syncAppHeight(); }, 300);
+});
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncAppHeight);
+  window.visualViewport.addEventListener('scroll', syncAppHeight);
+}
+window.addEventListener('resize', syncAppHeight);
+syncAppHeight();
 $$('[data-tab-btn]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tabBtn)));
 $$('[data-goto]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.goto)));
 $('#headerMe').addEventListener('click', () => switchTab('settings'));
@@ -207,8 +232,10 @@ async function renderChat() {
     }
     parts.push(`<div class="msg ${mine ? 'mine' : 'theirs'}">${inner}<span class="meta">${escapeHtml(nameOf(m.sender_id))} · ${time}</span></div>`);
   }
+  const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 160;
   list.innerHTML = parts.join('') || '<p class="empty">未有訊息，send 第一句啦</p>';
   $$('[data-save-photo]').forEach((btn) => btn.addEventListener('click', () => savePhotoToPhone(btn.dataset.savePhoto)));
+  if (nearBottom) scrollChatToBottom();
 }
 
 function resizeImage(file, maxSize, quality = 0.85) {

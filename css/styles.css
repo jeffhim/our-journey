@@ -182,3 +182,61 @@ body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 html,body{overflow-x:hidden;max-width:100vw}*{box-sizing:border-box}img{max-width:100%}
 
 input,select,textarea{font-size:16px}
+
+/* v5: keep every page inside the phone width */
+html,body,#appView{width:100%;max-width:100%;overflow-x:clip}
+.app-header{width:100%;max-width:100%;gap:.75rem}
+.app-header>div:first-child{min-width:0;flex:1 1 auto}
+.app-header h1,.app-header .subtitle{overflow-wrap:anywhere}
+.header-me{min-width:0;flex:0 1 auto}
+.header-me span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{width:100%;max-width:min(640px,100%)}
+.card,.tab-page,.points-row,.couple-row,.chip-row{max-width:100%;min-width:0}
+.points-box,.form-row>*,.tab-bar button{min-width:0}
+.chip{max-width:100%;white-space:normal;text-align:center}
+.avatar-lg{width:clamp(68px,22vw,92px);height:clamp(68px,22vw,92px)}
+.tab-bar{width:100%;max-width:100%}
+.reward-grid{grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))}
+@media (max-width:430px){
+  .app-header{padding:.8rem .9rem}
+  main{padding:.85rem .85rem 6.5rem}
+  .card{padding:1rem .9rem}
+  h1{font-size:1.35rem}
+  .subtitle{font-size:.92rem}
+}
+
+/* v10: app 式版面 — 標題固定頂部，輸入欄固定底部，只有內容滾動 */
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{padding-bottom:0}
+#appView{display:flex;flex-direction:column;height:var(--app-height,100dvh)}
+.app-header{position:relative;top:auto;flex:0 0 auto;
+  padding-top:calc(.9rem + env(safe-area-inset-top))}
+main#tabRoot{flex:1 1 auto;min-height:0;width:100%;max-width:min(640px,100%);
+  margin:0 auto;padding:0;overflow:hidden}
+.tab-page{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:1rem 1rem calc(6.5rem + env(safe-area-inset-bottom))}
+.tab-page[data-tab="chat"]{display:flex;flex-direction:column;overflow:hidden;
+  padding-bottom:calc(5.6rem + env(safe-area-inset-bottom))}
+.chat-list{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  align-content:start;padding:.2rem .1rem 1rem}
+.sticker-panel{flex:0 1 auto;max-height:42%;overflow-y:auto;margin:.6rem 0 0}
+.chat-form{position:relative;bottom:auto;flex:0 0 auto;margin-top:.6rem}
+.tab-page[data-tab="chat"] .hint{flex:0 0 auto;margin:.5rem 0 0}
+/* 鍵盤彈出：輸入欄貼住鍵盤頂，tab bar 收起 */
+body.keyboard-open .tab-bar{display:none}
+body.keyboard-open .tab-page[data-tab="chat"]{padding-bottom:.6rem}
+body.keyboard-open .tab-page{padding-bottom:1rem}
+/* 登入頁同對話框要自己可以滾動，唔好俾鍵盤或者長表單遮住下面啲掣 */
+.auth-view{height:var(--app-height,100dvh);min-height:0;overflow-y:auto;display:flex}
+.auth-card{margin:auto}
+dialog{max-height:calc(var(--app-height,100dvh) - 2rem);overflow-y:auto}
+/* 聊天相提示放輸入欄上面，輸入欄先真正貼住底部 */
+.chat-list{order:1}
+.sticker-panel{order:2}
+.tab-page[data-tab="chat"] .hint{order:3}
+.chat-form{order:4}
+@media (max-width:430px){
+  .tab-page{padding:.85rem .85rem calc(6.5rem + env(safe-area-inset-bottom))}
+  .tab-page[data-tab="chat"]{padding-bottom:calc(5.6rem + env(safe-area-inset-bottom))}
+  body.keyboard-open .tab-page[data-tab="chat"]{padding-bottom:.6rem}
+}
