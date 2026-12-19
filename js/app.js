@@ -686,7 +686,7 @@ async function enterApp(session) {
   }
   state.couple = { id: profile.couple_id };
   $('#authView').hidden = true;
-  $('#appView').hidden = false;
+  $('#appView').hidden = false; document.querySelector('.tab-bar').hidden=false;
   await loadAll();
   subscribeRealtime();
   switchTab('home');
@@ -736,7 +736,7 @@ async function boot() {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
-  $('#authView').hidden = false;
+  $('#authView').hidden = false; document.querySelector('.tab-bar').hidden=true;
   if (isPasswordRecovery()) {
     $('#resetPasswordBtn').hidden = false;
     authMessage('喺上面密碼欄填新密碼，再撳「設定新密碼」。');
