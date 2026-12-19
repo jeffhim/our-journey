@@ -104,7 +104,9 @@ async function loadAll() {
   await renderAll();
 }
 
+let realtimeDone=false;
 function subscribeRealtime() {
+  if (realtimeDone) return; realtimeDone=true;
   const cid = state.couple.id;
   const reload = () => loadAll().catch(() => {});
   const channel = state.supabase.channel(`couple-${cid}`);
