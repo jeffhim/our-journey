@@ -146,7 +146,7 @@ figure:last-child .avatar-lg{border-color:var(--pink)}
 .switch-row input{width:auto; accent-color:var(--blue-deep); transform:scale(1.4)}
 
 /* tab bar */
-.tab-bar{
+.tab-bar{position:fixed !important;
   position:fixed; left:0; right:0; bottom:0; z-index:6; display:flex;
   background:rgba(255,255,255,.95); backdrop-filter:blur(10px); border-top:1px solid var(--line);
   padding-bottom:env(safe-area-inset-bottom);
@@ -174,3 +174,5 @@ dialog::backdrop{background:rgba(67,83,107,.35)}
   background:var(--ink); color:#fff; padding:.7rem 1.2rem; border-radius:999px; max-width:90vw; text-align:center;
 }
 @media (max-width:420px){ .avatar-lg{width:76px;height:76px} h1{font-size:1.35rem} }
+
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
