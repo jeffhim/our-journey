@@ -724,11 +724,32 @@ async function boot() {
     return;
   }
   wireAuth();
-  const { data } = await state.supabase.auth.getSession();
-  if (data.session) await enterApp(data.session); // 自動登入
+  const isRecovery = location.hash.includes('type=recovery');
   state.supabase.auth.onAuthStateChange(async (event, session) => {
-    if (event === 'SIGNED_IN' && session && !state.user) await enterApp(session);
+    if (event === 'PASSWORD_RECOVERY') {
+      $('#resetPasswordBtn').hidden = false;
+      authMessage('喺上面密碼欄填新密碼，再撳「設定新密碼」。');
+      return;
+    }
+    if (event === 'SIGNED_IN' && session && !state.user && !isRecovery) await enterApp(session);
   });
+  $('#resetPasswordBtn').addEventListener('click', async () => {
+    const password = $('#authPassword').value;
+    if (password.length < 8) { authMessage('新密碼最少 8 個字。'); return; }
+    const { data, error } = await state.supabase.auth.updateUser({ password });
+    if (error) { authMessage(error.message); return; }
+    $('#resetPasswordBtn').hidden = true;
+    history.replaceState(null, '', location.pathname);
+    const { data: sessionData } = await state.supabase.auth.getSession();
+    if (sessionData.session) await enterApp(sessionData.session);
+    else authMessage('新密碼設定好啦，而家用新密碼登入。');
+  });
+  const { data } = await state.supabase.auth.getSession();
+  if (data.session && !isRecovery) await enterApp(data.session); // 自動登入
+  if (isRecovery) {
+    $('#resetPasswordBtn').hidden = false;
+    authMessage('喺上面密碼欄填新密碼，再撳「設定新密碼」。');
+  }
 }
 
 boot();
