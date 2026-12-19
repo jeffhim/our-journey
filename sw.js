@@ -1,10 +1,8 @@
 /* Our Journey service worker：app shell 快取 + Web Push */
-const CACHE = 'our-journey-v1';
+const CACHE = 'our-journey-v2';
 const SHELL = [
   './', './index.html', './css/styles.css', './js/app.js', './js/utils.js',
   './js/stickers.js', './manifest.webmanifest',
-  './assets/icons/icon-192.png', './assets/icons/icon-512.png',
-  './assets/icons/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {
