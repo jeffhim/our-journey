@@ -693,11 +693,15 @@ async function enterApp(session) {
 function wireAuth() {
   $('#authForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const { data, error } = await state.supabase.auth.signInWithPassword({
-      email: $('#authEmail').value.trim(), password: $('#authPassword').value,
-    });
-    if (error) { authMessage(error.message); return; }
-    await enterApp(data.session);
+    authMessage('登入緊…');
+    try {
+      const { data, error } = await state.supabase.auth.signInWithPassword({
+        email: $('#authEmail').value.trim(), password: $('#authPassword').value,
+      });
+      if (error) { authMessage(error.message); return; }
+      authMessage('登入成功，載入緊…');
+      await enterApp(data.session);
+    } catch (err) { authMessage(`登入出錯：${err.message}`); }
   });
   $('#signUpBtn').addEventListener('click', async () => {
     const password = $('#authPassword').value;
