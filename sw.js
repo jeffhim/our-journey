@@ -1,5 +1,5 @@
 /* Our Journey service worker：app shell 快取 + Web Push */
-const CACHE = 'our-journey-v2';
+const CACHE = 'our-journey-v3';
 const SHELL = [
   './', './index.html', './css/styles.css', './js/app.js', './js/utils.js',
   './js/stickers.js', './manifest.webmanifest',
@@ -25,6 +25,17 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (request.mode === 'navigate') {
     event.respondWith(fetch(request).catch(() => caches.match('./index.html')));
+    return;
+  }
+  // 程式同樣式行網絡優先，避免更新後仲用舊版（例如見唔到新按鈕）。
+  if (/\.(?:js|css)$/.test(url.pathname)) {
+    event.respondWith(
+      fetch(request).then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(request, copy));
+        return res;
+      }).catch(() => caches.match(request)),
+    );
     return;
   }
   event.respondWith(
