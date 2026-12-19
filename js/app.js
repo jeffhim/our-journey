@@ -91,7 +91,14 @@ async function notifyPartner(title, body) {
     const { data, error } = await state.supabase.functions.invoke('send-push', {
       body: { couple_id: state.couple.id, title, body, url: './' },
     });
-    if (error) toast(`通知 send 唔到：${error.message}`);
+    if (error) {
+      let detail = error.message;
+      try {
+        const text = await error.context?.clone?.().text();
+        if (text) detail = `${error.context.status} ${text.slice(0, 140)}`;
+      } catch { /* 用預設訊息 */ }
+      toast(`通知 send 唔到：${detail}`);
+    }
     else if (!data?.sent) {
       toast(data?.subs
         ? `通知被拒（${data.errors?.[0]?.status ?? '?'}）`
