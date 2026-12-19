@@ -666,6 +666,14 @@ $('#notifyBtn').addEventListener('click', async () => {
     const permission = await Notification.requestPermission();
     if (permission !== 'granted') { toast('你未允許通知'); updateNotifyStatus(); return; }
     const registration = await navigator.serviceWorker.ready;
+    // 強制換新 subscription：舊 endpoint 可能綁住已刪除嘅主畫面 app，
+    // Apple 收咗 push 都送唔到而家呢個 app。
+    const existing = await registration.pushManager.getSubscription();
+    if (existing) {
+      await state.supabase.from('push_subscriptions')
+        .delete().eq('endpoint', existing.endpoint);
+      await existing.unsubscribe();
+    }
     const subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: urlBase64ToUint8Array(cfg.vapidPublicKey),
