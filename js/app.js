@@ -71,8 +71,8 @@ async function notifyPartner(title, body) {
       toast(data?.subs
         ? `通知被拒（${data.errors?.[0]?.status ?? '?'}）`
         : '對方部機未開啟通知');
-    }
-  } catch { /* push 失敗唔好阻住主流程 */ }
+    } else toast(`通知已交俾 Apple（${data.sent} 部機）`);
+  } catch (err) { toast(`通知 send 唔到：${err.message}`); }
 }
 
 async function signedUrl(bucket, path) {
