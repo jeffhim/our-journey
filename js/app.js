@@ -5,6 +5,18 @@ import {
 } from './utils.js';
 import { STICKERS, stickerSvg } from './stickers.js';
 
+// 必須喺建立 Supabase client 之前記低：client 處理 recovery 連結後
+// 可能清走網址 hash，之後再讀 location.hash 就會錯過重設密碼狀態。
+const RECOVERY_AT_LOAD = location.hash.includes('type=recovery')
+  || new URLSearchParams(location.search).get('type') === 'recovery';
+if (RECOVERY_AT_LOAD) {
+  try { sessionStorage.setItem('oj-password-recovery', '1'); } catch { /* 私隱模式 */ }
+}
+function isPasswordRecovery() {
+  if (RECOVERY_AT_LOAD) return true;
+  try { return sessionStorage.getItem('oj-password-recovery') === '1'; } catch { return false; }
+}
+
 const cfg = window.OUR_JOURNEY_CONFIG || {};
 const configured = Boolean(cfg.supabaseUrl && cfg.supabaseAnonKey
   && !cfg.supabaseUrl.includes('YOUR-PROJECT'));
@@ -712,6 +724,10 @@ async function boot() {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   $('#authView').hidden = false;
+  if (isPasswordRecovery()) {
+    $('#resetPasswordBtn').hidden = false;
+    authMessage('喺上面密碼欄填新密碼，再撳「設定新密碼」。');
+  }
   if (!configured) {
     $('#setupNotice').hidden = false;
     $$('#authForm button').forEach((b) => { b.disabled = true; });
@@ -724,7 +740,7 @@ async function boot() {
     return;
   }
   wireAuth();
-  const isRecovery = location.hash.includes('type=recovery');
+  const isRecovery = isPasswordRecovery();
   state.supabase.auth.onAuthStateChange(async (event, session) => {
     if (event === 'PASSWORD_RECOVERY') {
       $('#resetPasswordBtn').hidden = false;
@@ -739,6 +755,7 @@ async function boot() {
     const { data, error } = await state.supabase.auth.updateUser({ password });
     if (error) { authMessage(error.message); return; }
     $('#resetPasswordBtn').hidden = true;
+    try { sessionStorage.removeItem('oj-password-recovery'); } catch { /* 私隱模式 */ }
     history.replaceState(null, '', location.pathname);
     const { data: sessionData } = await state.supabase.auth.getSession();
     if (sessionData.session) await enterApp(sessionData.session);
@@ -746,9 +763,14 @@ async function boot() {
   });
   const { data } = await state.supabase.auth.getSession();
   if (data.session && !isRecovery) await enterApp(data.session); // 自動登入
-  if (isRecovery) {
+  if (isRecovery && data.session) {
     $('#resetPasswordBtn').hidden = false;
     authMessage('喺上面密碼欄填新密碼，再撳「設定新密碼」。');
+  } else if (isRecovery && !data.session) {
+    // 連結可能已過期或用過：唔好留低個掣誤導，叫用戶重新寄一封。
+    try { sessionStorage.removeItem('oj-password-recovery'); } catch { /* 私隱模式 */ }
+    $('#resetPasswordBtn').hidden = true;
+    authMessage('呢條重設連結可能已過期或用過，請重新寄一封 recover email 再撳新連結。');
   }
 }
 
