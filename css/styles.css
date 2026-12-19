@@ -176,3 +176,5 @@ dialog::backdrop{background:rgba(67,83,107,.35)}
 @media (max-width:420px){ .avatar-lg{width:76px;height:76px} h1{font-size:1.35rem} }
 
 body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+
+[hidden]{display:none !important}
