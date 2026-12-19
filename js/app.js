@@ -63,9 +63,15 @@ async function initSupabase() {
 
 async function notifyPartner(title, body) {
   try {
-    await state.supabase.functions.invoke('send-push', {
+    const { data, error } = await state.supabase.functions.invoke('send-push', {
       body: { couple_id: state.couple.id, title, body, url: './' },
     });
+    if (error) toast(`通知 send 唔到：${error.message}`);
+    else if (!data?.sent) {
+      toast(data?.subs
+        ? `通知被拒（${data.errors?.[0]?.status ?? '?'}）`
+        : '對方部機未開啟通知');
+    }
   } catch { /* push 失敗唔好阻住主流程 */ }
 }
 
