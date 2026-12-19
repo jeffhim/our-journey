@@ -708,6 +708,12 @@ function wireAuth() {
     if (data.session) await enterApp(data.session);
     else authMessage('帳戶建立好啦，去電郵撳確認連結，再返嚟登入。');
   });
+  $('#forgotPasswordBtn').addEventListener('click', async () => {
+    const email = $('#authEmail').value.trim();
+    if (!email) { authMessage('填咗電郵先。'); return; }
+    const { error } = await state.supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    authMessage(error ? error.message : '重設密碼電郵已寄出，去電郵撳連結，返嚟設定新密碼。');
+  });
   $('#magicLinkBtn').addEventListener('click', async () => {
     const email = $('#authEmail').value.trim();
     if (!email) { authMessage('填咗電郵先。'); return; }
