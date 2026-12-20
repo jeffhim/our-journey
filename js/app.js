@@ -789,7 +789,7 @@ function renderChores() {
 
   $('#choreProposedList').innerHTML = proposed.length ? proposed.map((c) => `<li class="pink">
       <strong>${escapeHtml(c.title)}</strong> · HK$${c.points}
-      <div class="meta">${escapeHtml(nameOf(c.created_by))} 發佈 · 限期 ${formatDateTimeHK(c.due_at)}${c.repeat ? ` · ${{ daily: '每日重複', weekly: '每星期重複', monthly: '每月重複' }[c.repeat] || ''}` : ''}</div>
+      <div class="meta">${escapeHtml(nameOf(c.created_by))} 發佈 ${c.due_at ? ` · 限期 ${formatDateTimeHK(c.due_at)}` : ''}${c.repeat ? ` · ${{ daily: '每日重複', weekly: '每星期重複', monthly: '每月重複' }[c.repeat] || ''}` : ''}</div>
       ${c.created_by === state.user.id
         ? '<div class="meta">等對方確認呢個任務合理</div>'
         : `<div class="item-actions">
@@ -799,7 +799,7 @@ function renderChores() {
 
   $('#choreOpenList').innerHTML = open.length ? open.map((c) => `<li>
       <strong>${escapeHtml(c.title)}</strong> · HK$${c.points}
-      <div class="meta">${escapeHtml(nameOf(c.created_by))} 發佈${c.due_at ? ` · 限期 ${formatDateTimeHK(c.due_at)}` : ''}</div>
+      <div class="meta">${escapeHtml(nameOf(c.created_by))} 發佈${c.due_at ? ` ${c.due_at ? ` · 限期 ${formatDateTimeHK(c.due_at)}` : ''}` : ''}</div>
       <div class="item-actions"><button class="btn btn-primary btn-small" data-complete-chore="${c.id}" type="button">我做完啦</button></div>
     </li>`).join('') : '<li class="empty">冇等緊做嘅任務</li>';
 
@@ -864,12 +864,11 @@ $('#paymentForm').addEventListener('submit', async (e) => {
 $('#choreForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const due = $('#choreDue').value;
-  if (!due) { toast('限期一定要填'); return; }
   const title = $('#choreTitle').value.trim();
   const { error } = await state.supabase.from('chores').insert({
     couple_id: state.couple.id, title,
     points: Number($('#chorePoints').value),
-    due_at: new Date(due).toISOString(),
+    due_at: due ? new Date(due).toISOString() : null,
     repeat: $('#choreRepeat').value || null,
     status: 'proposed', created_by: state.user.id,
   });

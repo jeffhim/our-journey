@@ -151,7 +151,7 @@
           <input id="choreTitle" required placeholder="例如：洗碗、晾衫、清天竺鼠籠">
           <div class="form-row">
             <label>金額（HK$）<input id="chorePoints" type="number" min="1" max="1000" value="20" required></label>
-            <label>限期（必填）<input id="choreDue" type="datetime-local" required></label>
+            <label>限期（選填）<input id="choreDue" type="datetime-local"></label>
           </div>
           <label>重複頻率
             <select id="choreRepeat">
@@ -240,7 +240,7 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=43"></script>
+<script type="module" src="js/app.js?v=44"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
   <div id="stickerStage">
