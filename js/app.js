@@ -187,6 +187,55 @@ async function signedUrlsBatch(bucket, paths) {
   return new Map(paths.map((path) => [path, state.signedUrls.get(`${bucket}/${path}`) || '']));
 }
 
+function advanceRepeat(date, repeat) {
+  const next = new Date(date);
+  if (repeat === 'daily') next.setDate(next.getDate() + 1);
+  else if (repeat === 'weekly') next.setDate(next.getDate() + 7);
+  else if (repeat === 'monthly') next.setMonth(next.getMonth() + 1);
+  else {
+    const every = /^every:(\d+)$/.exec(repeat || '');
+    if (every) next.setDate(next.getDate() + Number(every[1]));
+  }
+  return next;
+}
+
+let ensuringRounds = false;
+/* 重複任務過咗期未確認：漏咗嘅每一輪補返出嚟（一次性，逐輪確認），
+   主任務限期自動推到下一輪，唔會塞住。 */
+async function ensureRepeatRounds() {
+  if (ensuringRounds) return;
+  const now = new Date();
+  const overdue = (state.chores || []).filter((c) =>
+    c.status === 'open' && c.repeat && c.due_at && new Date(c.due_at) < now);
+  if (!overdue.length) return;
+  ensuringRounds = true;
+  try {
+    for (const chore of overdue) {
+      let due = new Date(chore.due_at);
+      const missed = [];
+      while (due < now && missed.length < 31) {
+        missed.push(new Date(due));
+        due = advanceRepeat(due, chore.repeat);
+      }
+      if (!missed.length) continue;
+      const rows = missed
+        .filter((d) => !state.chores.some((c) =>
+          c.title === chore.title && c.due_at === d.toISOString() && !c.repeat))
+        .map((d) => ({
+          couple_id: state.couple.id, title: chore.title, points: chore.points,
+          due_at: d.toISOString(), repeat: null,
+          status: 'open', created_by: chore.created_by,
+        }));
+      if (rows.length) await state.supabase.from('chores').insert(rows);
+      await state.supabase.from('chores')
+        .update({ due_at: due.toISOString() }).eq('id', chore.id);
+    }
+    const { data } = await state.supabase.from('chores').select('*')
+      .eq('couple_id', state.couple.id).order('created_at', { ascending: false });
+    if (data) state.chores = data;
+  } catch { /* 下次再試 */ } finally { ensuringRounds = false; }
+}
+
 async function loadAll() {
   const sb = state.supabase;
   const cid = state.couple.id;
@@ -219,6 +268,7 @@ async function loadAll() {
   const payments = await sb.from('payments').select('*').eq('couple_id', cid)
     .order('created_at', { ascending: false });
   state.payments = payments.error ? [] : payments.data;
+  await ensureRepeatRounds();
   await renderAll();
   await markReceipts();
   updateBadge();
@@ -1010,22 +1060,35 @@ async function confirmChore(id, ok) {
   const { error } = await state.supabase.from('chores').update(patch).eq('id', id);
   if (error) { toast(error.message); return; }
   if (ok && chore.repeat) {
-    // 限期係選填：有期限就順延期限，冇期限就照開下一輪（唔加期限），重複唔會斷。
-    let dueAt = null;
+    // 遲確認：漏咗嘅每一輪補返出嚟逐輪確認，主任務開下一輪。
+    // 冇期限就照開下一輪（唔加期限），重複唔會斷。
+    const rows = [];
     if (chore.due_at) {
-      const next = new Date(chore.due_at);
-      if (chore.repeat === 'daily') next.setDate(next.getDate() + 1);
-      if (chore.repeat === 'weekly') next.setDate(next.getDate() + 7);
-      if (chore.repeat === 'monthly') next.setMonth(next.getMonth() + 1);
-      const every = /^every:(\d+)$/.exec(chore.repeat);
-      if (every) next.setDate(next.getDate() + Number(every[1]));
-      dueAt = next.toISOString();
+      const now = new Date();
+      let due = advanceRepeat(chore.due_at, chore.repeat);
+      let guard = 0;
+      while (due < now && guard < 31) {
+        rows.push({
+          couple_id: state.couple.id, title: chore.title, points: chore.points,
+          due_at: due.toISOString(), repeat: null,
+          status: 'open', created_by: chore.created_by,
+        });
+        due = advanceRepeat(due, chore.repeat);
+        guard += 1;
+      }
+      rows.push({
+        couple_id: state.couple.id, title: chore.title, points: chore.points,
+        due_at: due.toISOString(), repeat: chore.repeat,
+        status: 'open', created_by: chore.created_by,
+      });
+    } else {
+      rows.push({
+        couple_id: state.couple.id, title: chore.title, points: chore.points,
+        due_at: null, repeat: chore.repeat,
+        status: 'open', created_by: chore.created_by,
+      });
     }
-    await state.supabase.from('chores').insert({
-      couple_id: state.couple.id, title: chore.title, points: chore.points,
-      due_at: dueAt, repeat: chore.repeat,
-      status: 'open', created_by: chore.created_by,
-    });
+    await state.supabase.from('chores').insert(rows);
   }
   notifyPartner(ok ? '金額入賬' : '任務退回',
     ok ? `「${chore.title}」確認完成，${nameOf(chore.completed_by)} +HK$${chore.points}` : `「${chore.title}」俾退回，要再做過`);
@@ -1193,7 +1256,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v60）' : '通知未開啟，撳上面個掣開啟。（v60）';
+    ? '通知已開啟。（v61）' : '通知未開啟，撳上面個掣開啟。（v61）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
