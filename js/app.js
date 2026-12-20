@@ -49,6 +49,30 @@ function switchTab(name) {
   if (name === 'chat') { scrollChatToBottom(); markReceipts(); }
   else if (page) page.scrollTop = 0;
 }
+let loadingOlder = false;
+async function loadOlderMessages() {
+  if (loadingOlder || state.noOlderMessages || !state.messages?.length) return;
+  loadingOlder = true;
+  const list = $('#chatList');
+  const prevHeight = list.scrollHeight;
+  const oldest = state.messages[0];
+  try {
+    const { data, error } = await state.supabase.from('messages').select('*')
+      .eq('couple_id', state.couple.id)
+      .lt('created_at', oldest.created_at)
+      .order('created_at', { ascending: false }).limit(100);
+    if (error) throw error;
+    if (!data.length) { state.noOlderMessages = true; return; }
+    if (data.length < 100) state.noOlderMessages = true;
+    const byId = new Map(state.messages.map((m) => [m.id, m]));
+    for (const m of data) byId.set(m.id, m);
+    state.messages = [...byId.values()]
+      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    await renderChat();
+    // 保持原本睇緊嘅位置，唔好彈走。
+    list.scrollTop += list.scrollHeight - prevHeight;
+  } catch { /* 下次捲到頂再試 */ } finally { loadingOlder = false; }
+}
 function scrollChatToBottom() {
   const list = $('#chatList');
   if (list) list.scrollTop = list.scrollHeight;
@@ -127,7 +151,7 @@ async function loadAll() {
   const [profiles, couple, messages, events, chores, rewards, redemptions] = await Promise.all([
     sb.from('profiles').select('*').eq('couple_id', cid),
     sb.from('couples').select('*').eq('id', cid).single(),
-    sb.from('messages').select('*').eq('couple_id', cid).order('created_at').limit(300),
+    sb.from('messages').select('*').eq('couple_id', cid).order('created_at', { ascending: false }).limit(100),
     sb.from('events').select('*').eq('couple_id', cid),
     sb.from('chores').select('*').eq('couple_id', cid).order('created_at', { ascending: false }),
     sb.from('rewards').select('*').eq('couple_id', cid).eq('active', true).order('cost'),
@@ -140,7 +164,12 @@ async function loadAll() {
   state.couple = couple.data;
   state.me = profiles.data.find((p) => p.id === state.user.id);
   state.partner = profiles.data.find((p) => p.id !== state.user.id) || null;
-  state.messages = messages.data;
+  // 最新 100 條 + 已向上捲載入嘅舊訊息合併，唔好俾即時更新洗走舊嘅。
+  const byId = new Map((state.messages || []).map((m) => [m.id, m]));
+  for (const m of messages.data) byId.set(m.id, m);
+  state.messages = [...byId.values()]
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  if (messages.data.length < 100) state.noOlderMessages = true;
   state.events = events.data;
   state.chores = chores.data;
   state.rewards = rewards.data;
@@ -327,6 +356,9 @@ async function sendMessage(fields, pushBody) {
   return true;
 }
 
+$('#chatList').addEventListener('scroll', () => {
+  if ($('#chatList').scrollTop < 80) loadOlderMessages();
+});
 $('#chatForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const input = $('#chatInput');
@@ -744,7 +776,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v18）' : '通知未開啟，撳上面個掣開啟。（v18）';
+    ? '通知已開啟。（v19）' : '通知未開啟，撳上面個掣開啟。（v19）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
