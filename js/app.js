@@ -396,7 +396,9 @@ async function renderChat() {
         const vurl = await signedUrl('chat-photos', m.photo_original_path);
         inner = `<video class="photo" src="${vurl}" poster="${thumb}" controls playsinline preload="metadata"></video>`;
       } else {
-        inner = `<img class="photo" src="${thumb}" alt="${isVideo ? '影片' : '相片'}" loading="lazy" decoding="async">`;
+        const src = thumb || (m.photo_original_path && !m.photo_deleted_at
+          ? await signedUrl('chat-photos', m.photo_original_path) : '');
+        inner = `<img class="photo" src="${src}" alt="${isVideo ? '影片' : '相片'}" loading="lazy" decoding="async">`;
       }
       if (!mine && m.photo_original_path && !m.photo_deleted_at) {
         inner += `<button class="btn btn-pink btn-small" data-save-photo="${m.id}" type="button">儲存落我手機</button>
@@ -850,7 +852,8 @@ function renderChores() {
       <strong>${escapeHtml(c.title)}</strong> · HK$${c.points}
       <div class="meta">${escapeHtml(nameOf(c.created_by))} 發佈 ${c.due_at ? ` · 限期 ${formatDateTimeHK(c.due_at)}` : ''}${c.repeat ? ` · ${{ daily: '每日重複', weekly: '每星期重複', monthly: '每月重複' }[c.repeat] || ''}` : ''}</div>
       ${c.created_by === state.user.id
-        ? '<div class="meta">等對方確認呢個任務合理</div>'
+        ? `<div class="meta">等對方確認呢個任務合理</div>
+           <div class="item-actions"><button class="btn btn-danger btn-small" data-delete-proposal="${c.id}" type="button">刪除任務</button></div>`
         : `<div class="item-actions">
             <button class="btn btn-primary btn-small" data-approve-chore="${c.id}" type="button">合理，確認任務</button>
             <button class="btn btn-ghost btn-small" data-reject-proposal="${c.id}" type="button">唔合理，取消</button></div>`}
@@ -892,6 +895,13 @@ function renderChores() {
     const { error } = await state.supabase.from('chores').update({ status: 'open' }).eq('id', c.id);
     if (error) { toast(error.message); return; }
     notifyPartner('任務已確認', `${state.me.username} 確認「${c.title}」合理，邊個做咗先都得`);
+    await loadAll();
+  }));
+  $$('[data-delete-proposal]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('刪除呢個任務？')) return;
+    const { error } = await state.supabase.from('chores').delete().eq('id', b.dataset.deleteProposal);
+    if (error) { toast(error.message); return; }
+    toast('任務已刪除');
     await loadAll();
   }));
   $$('[data-reject-proposal]').forEach((b) => b.addEventListener('click', async () => {
@@ -1136,7 +1146,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v52）' : '通知未開啟，撳上面個掣開啟。（v52）';
+    ? '通知已開啟。（v53）' : '通知未開啟，撳上面個掣開啟。（v53）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
