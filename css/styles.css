@@ -262,3 +262,11 @@ dialog{max-height:calc(var(--app-height,100dvh) - 2rem);overflow-y:auto}
 #stickerEditor{border:0;border-radius:24px;padding:1rem;width:min(92vw,420px)}
 #stickerCanvas{width:100%;aspect-ratio:1;background:repeating-conic-gradient(#f3e8ee 0 25%,#fff 0 50%) 0 0/24px 24px;border-radius:16px;touch-action:none}
 #stickerCaption{width:100%;margin:.6rem 0;padding:.7rem;border:1px solid var(--pink-soft);border-radius:12px}
+
+.sticker-panel{display:block}
+.sticker-panel h4{margin:.6rem 0 .4rem;color:var(--muted)}
+.sticker-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem}
+.sticker-cell{position:relative}
+.sticker-cell>button{width:100%}
+.sticker-del{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:0;background:#e5484d;color:#fff;font-weight:700;cursor:pointer;z-index:1}
+#stickerPack{width:100%;margin:0 0 .6rem;padding:.7rem;border:1px solid var(--pink-soft);border-radius:12px}

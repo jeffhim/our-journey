@@ -416,20 +416,47 @@ async function renderStickerPanel() {
       .eq('couple_id', state.couple.id).order('created_at');
     custom = data || [];
   } catch { /* 未加 custom_stickers 表就淨係顯示內置 */ }
-  const customBtns = await Promise.all(custom.map(async (c) => {
-    const url = await signedUrl('chat-photos', c.path);
-    return `<button type="button" data-sticker="custom:${c.path}"><img class="custom-sticker" src="${url}" alt=""><small>${escapeHtml(c.label || '自製')}</small></button>`;
-  }));
-  $('#stickerPanel').innerHTML =
-    STICKERS.map((s) =>
+  const packs = new Map();
+  for (const c of custom) {
+    const pack = c.pack || '未分類';
+    if (!packs.has(pack)) packs.set(pack, []);
+    packs.get(pack).push(c);
+  }
+  let html = `<h4>小奶奶</h4><div class="sticker-grid">`
+    + STICKERS.map((s) =>
       `<button type="button" data-sticker="${s.id}">${stickerSvg(s.id)}<small>${s.label}</small></button>`).join('')
-    + customBtns.join('')
-    + `<label class="sticker-add">＋<small>自製 sticker</small><input id="customStickerInput" type="file" accept="image/*" hidden></label>`;
+    + '</div>';
+  for (const [pack, items] of packs) {
+    const cells = await Promise.all(items.map(async (c) => {
+      const url = await signedUrl('chat-photos', c.path);
+      return `<div class="sticker-cell">
+        <button type="button" data-sticker="custom:${c.path}"><img class="custom-sticker" src="${url}" alt=""><small>${escapeHtml(c.label || '自製')}</small></button>
+        <button type="button" class="sticker-del" data-del-sticker="${c.id}" data-del-path="${c.path}" aria-label="刪除">×</button>
+      </div>`;
+    }));
+    html += `<h4>${escapeHtml(pack)}</h4><div class="sticker-grid">${cells.join('')}</div>`;
+  }
+  html += `<div class="sticker-grid" style="margin-top:.6rem">
+    <label class="sticker-add">＋<small>自製 sticker</small><input id="customStickerInput" type="file" accept="image/*" hidden></label>
+  </div>`;
+  $('#stickerPanel').innerHTML = html;
+  $('#stickerPackList').innerHTML = [...packs.keys()]
+    .filter((p) => p !== '未分類')
+    .map((p) => `<option value="${escapeHtml(p)}">`).join('');
   $$('[data-sticker]').forEach((btn) => btn.addEventListener('click', async () => {
     $('#stickerPanel').hidden = true;
     const id = btn.dataset.sticker;
     const label = STICKERS.find((s) => s.id === id)?.label || '自製';
     await sendMessage({ kind: 'sticker', sticker_id: id }, `傳咗「${label}」sticker`);
+  }));
+  $$('[data-del-sticker]').forEach((btn) => btn.addEventListener('click', async () => {
+    if (!confirm('刪除呢個 sticker？刪咗冇得復原。')) return;
+    const { error } = await state.supabase.from('custom_stickers')
+      .delete().eq('id', btn.dataset.delSticker);
+    if (error) { toast(`刪唔到：${error.message}`); return; }
+    await state.supabase.storage.from('chat-photos').remove([btn.dataset.delPath]);
+    toast('Sticker 已刪除');
+    await renderStickerPanel();
   }));
   $('#customStickerInput').addEventListener('change', (e) => {
     const file = e.target.files[0];
@@ -916,7 +943,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v26）' : '通知未開啟，撳上面個掣開啟。（v26）';
+    ? '通知已開啟。（v27）' : '通知未開啟，撳上面個掣開啟。（v27）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -1167,6 +1194,7 @@ $('#stickerSaveBtn').addEventListener('click', async () => {
     const { error } = await state.supabase.from('custom_stickers').insert({
       couple_id: state.couple.id, created_by: state.user.id, path,
       label: caption || '自製',
+      pack: $('#stickerPack').value.trim() || null,
     });
     if (error) throw error;
     $('#stickerEditor').close();
