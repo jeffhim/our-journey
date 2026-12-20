@@ -226,7 +226,19 @@ function subscribeRealtime() {
   const cid = state.couple.id;
   const reload = () => loadAll().catch(() => {});
   const channel = state.supabase.channel(`couple-${cid}`);
-  for (const table of ['messages', 'events', 'chores', 'rewards', 'redemptions', 'profiles']) {
+  channel.on('postgres_changes',
+    { event: '*', schema: 'public', table: 'messages', filter: `couple_id=eq.${cid}` },
+    async (payload) => {
+      const row = payload.new;
+      if (!row?.id) { reload(); return; }
+      const i = state.messages.findIndex((m) => m.id === row.id);
+      if (i >= 0) state.messages[i] = { ...state.messages[i], ...row };
+      else state.messages.push(row);
+      await renderChat();
+      markReceipts();
+      updateBadge();
+    });
+  for (const table of ['events', 'chores', 'rewards', 'redemptions', 'profiles']) {
     channel.on('postgres_changes',
       { event: '*', schema: 'public', table, filter: `couple_id=eq.${cid}` }, reload);
   }
@@ -369,10 +381,14 @@ function resizeImage(file, maxSize, quality = 0.85) {
 async function sendMessage(fields, pushBody) {
   const { data: inserted, error } = await state.supabase.from('messages').insert({
     couple_id: state.couple.id, sender_id: state.user.id, ...fields,
-  }).select('id').single();
+  }).select('*').single();
   if (error) { toast(`Send 唔到：${error.message}`); return false; }
-  await notifyPartner(`${state.me.username} 傳訊息俾你`, pushBody, inserted?.id);
-  await loadAll();
+  if (inserted && !state.messages.some((m) => m.id === inserted.id)) {
+    state.messages.push(inserted);
+    await renderChat();
+    scrollChatToBottom();
+  }
+  notifyPartner(`${state.me.username} 傳訊息俾你`, pushBody, inserted?.id);
   return true;
 }
 
@@ -415,22 +431,9 @@ async function renderStickerPanel() {
     const label = STICKERS.find((s) => s.id === id)?.label || '自製';
     await sendMessage({ kind: 'sticker', sticker_id: id }, `傳咗「${label}」sticker`);
   }));
-  $('#customStickerInput').addEventListener('change', async (e) => {
+  $('#customStickerInput').addEventListener('change', (e) => {
     const file = e.target.files[0];
-    if (!file) return;
-    try {
-      const blob = await resizeImage(file, 512, 0.9);
-      const path = `${state.couple.id}/custom-stickers/${Date.now()}.jpg`;
-      const { error: upErr } = await state.supabase.storage.from('chat-photos')
-        .upload(path, blob, { contentType: 'image/jpeg' });
-      if (upErr) throw upErr;
-      const { error } = await state.supabase.from('custom_stickers').insert({
-        couple_id: state.couple.id, created_by: state.user.id, path, label: '自製',
-      });
-      if (error) throw error;
-      toast('自製 sticker 加好啦');
-      await renderStickerPanel();
-    } catch (err) { toast(`加唔到 sticker：${err.message}`); }
+    if (file) openStickerEditor(file);
   });
 }
 
@@ -913,7 +916,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v24）' : '通知未開啟，撳上面個掣開啟。（v24）';
+    ? '通知已開啟。（v25）' : '通知未開啟，撳上面個掣開啟。（v25）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -1024,7 +1027,101 @@ function wireAuth() {
 
 /* ---------- 啟動 ---------- */
 async function boot() {
-  if ('serviceWorker' in navigator) {
+  /* ---------- 自製 sticker 編輯器：去背景 / 畫畫 / caption ---------- */
+let stickerFile = null;
+let stickerDrawing = false;
+let stickerDrawMode = false;
+
+function drawStickerImage(img) {
+  const canvas = $('#stickerCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 512, 512);
+  const scale = Math.min(512 / img.width, 512 / img.height);
+  const w = img.width * scale, h = img.height * scale;
+  ctx.drawImage(img, (512 - w) / 2, (512 - h) / 2, w, h);
+}
+
+async function openStickerEditor(file) {
+  stickerFile = file;
+  stickerDrawMode = false;
+  $('#stickerCaption').value = '';
+  $('#stickerEditorStatus').textContent = '';
+  const img = await createImageBitmap(file);
+  drawStickerImage(img);
+  $('#stickerEditor').showModal();
+}
+
+$('#stickerBgBtn').addEventListener('click', async () => {
+  const status = $('#stickerEditorStatus');
+  status.textContent = '去背景中…第一次用要下載模型，可能要等一陣。';
+  try {
+    const { removeBackground } = await import(
+      'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm');
+    const blob = await removeBackground(stickerFile);
+    const img = await createImageBitmap(blob);
+    drawStickerImage(img);
+    status.textContent = '背景去好啦，可以再畫畫或者加 caption。';
+  } catch (err) {
+    status.textContent = `去唔到背景（${err.message}），可以用返原圖。`;
+  }
+});
+
+$('#stickerDrawBtn').addEventListener('click', () => {
+  stickerDrawMode = !stickerDrawMode;
+  $('#stickerEditorStatus').textContent = stickerDrawMode ? '畫畫模式：用手指喺圖上面畫。' : '';
+});
+
+$('#stickerCanvas').addEventListener('pointerdown', (e) => {
+  if (!stickerDrawMode) return;
+  stickerDrawing = true;
+  e.target.setPointerCapture(e.pointerId);
+});
+$('#stickerCanvas').addEventListener('pointermove', (e) => {
+  if (!stickerDrawMode || !stickerDrawing) return;
+  const rect = e.target.getBoundingClientRect();
+  const ctx = e.target.getContext('2d');
+  ctx.fillStyle = '#f06ba8';
+  ctx.beginPath();
+  ctx.arc((e.clientX - rect.left) * 512 / rect.width,
+    (e.clientY - rect.top) * 512 / rect.height, 7, 0, Math.PI * 2);
+  ctx.fill();
+});
+$('#stickerCanvas').addEventListener('pointerup', () => { stickerDrawing = false; });
+
+$('#stickerCancelBtn').addEventListener('click', () => $('#stickerEditor').close());
+
+$('#stickerSaveBtn').addEventListener('click', async () => {
+  const status = $('#stickerEditorStatus');
+  try {
+    const canvas = $('#stickerCanvas');
+    const ctx = canvas.getContext('2d');
+    const caption = $('#stickerCaption').value.trim();
+    if (caption) {
+      ctx.font = 'bold 44px "Huninn", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#fff';
+      ctx.strokeText(caption, 256, 478);
+      ctx.fillStyle = '#4a3421';
+      ctx.fillText(caption, 256, 478);
+    }
+    const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+    const path = `${state.couple.id}/custom-stickers/${Date.now()}.png`;
+    const { error: upErr } = await state.supabase.storage.from('chat-photos')
+      .upload(path, blob, { contentType: 'image/png' });
+    if (upErr) throw upErr;
+    const { error } = await state.supabase.from('custom_stickers').insert({
+      couple_id: state.couple.id, created_by: state.user.id, path,
+      label: caption || '自製',
+    });
+    if (error) throw error;
+    $('#stickerEditor').close();
+    toast('自製 sticker 加好啦');
+    await renderStickerPanel();
+  } catch (err) { status.textContent = `儲存失敗：${err.message}`; }
+});
+
+if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   $('#authView').hidden = false; document.querySelector('.tab-bar').hidden=true;
@@ -1077,6 +1174,100 @@ async function boot() {
     authMessage('呢條重設連結可能已過期或用過，請重新寄一封 recover email 再撳新連結。');
   }
 }
+
+/* ---------- 自製 sticker 編輯器：去背景 / 畫畫 / caption ---------- */
+let stickerFile = null;
+let stickerDrawing = false;
+let stickerDrawMode = false;
+
+function drawStickerImage(img) {
+  const canvas = $('#stickerCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 512, 512);
+  const scale = Math.min(512 / img.width, 512 / img.height);
+  const w = img.width * scale, h = img.height * scale;
+  ctx.drawImage(img, (512 - w) / 2, (512 - h) / 2, w, h);
+}
+
+async function openStickerEditor(file) {
+  stickerFile = file;
+  stickerDrawMode = false;
+  $('#stickerCaption').value = '';
+  $('#stickerEditorStatus').textContent = '';
+  const img = await createImageBitmap(file);
+  drawStickerImage(img);
+  $('#stickerEditor').showModal();
+}
+
+$('#stickerBgBtn').addEventListener('click', async () => {
+  const status = $('#stickerEditorStatus');
+  status.textContent = '去背景中…第一次用要下載模型，可能要等一陣。';
+  try {
+    const { removeBackground } = await import(
+      'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm');
+    const blob = await removeBackground(stickerFile);
+    const img = await createImageBitmap(blob);
+    drawStickerImage(img);
+    status.textContent = '背景去好啦，可以再畫畫或者加 caption。';
+  } catch (err) {
+    status.textContent = `去唔到背景（${err.message}），可以用返原圖。`;
+  }
+});
+
+$('#stickerDrawBtn').addEventListener('click', () => {
+  stickerDrawMode = !stickerDrawMode;
+  $('#stickerEditorStatus').textContent = stickerDrawMode ? '畫畫模式：用手指喺圖上面畫。' : '';
+});
+
+$('#stickerCanvas').addEventListener('pointerdown', (e) => {
+  if (!stickerDrawMode) return;
+  stickerDrawing = true;
+  e.target.setPointerCapture(e.pointerId);
+});
+$('#stickerCanvas').addEventListener('pointermove', (e) => {
+  if (!stickerDrawMode || !stickerDrawing) return;
+  const rect = e.target.getBoundingClientRect();
+  const ctx = e.target.getContext('2d');
+  ctx.fillStyle = '#f06ba8';
+  ctx.beginPath();
+  ctx.arc((e.clientX - rect.left) * 512 / rect.width,
+    (e.clientY - rect.top) * 512 / rect.height, 7, 0, Math.PI * 2);
+  ctx.fill();
+});
+$('#stickerCanvas').addEventListener('pointerup', () => { stickerDrawing = false; });
+
+$('#stickerCancelBtn').addEventListener('click', () => $('#stickerEditor').close());
+
+$('#stickerSaveBtn').addEventListener('click', async () => {
+  const status = $('#stickerEditorStatus');
+  try {
+    const canvas = $('#stickerCanvas');
+    const ctx = canvas.getContext('2d');
+    const caption = $('#stickerCaption').value.trim();
+    if (caption) {
+      ctx.font = 'bold 44px "Huninn", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#fff';
+      ctx.strokeText(caption, 256, 478);
+      ctx.fillStyle = '#4a3421';
+      ctx.fillText(caption, 256, 478);
+    }
+    const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+    const path = `${state.couple.id}/custom-stickers/${Date.now()}.png`;
+    const { error: upErr } = await state.supabase.storage.from('chat-photos')
+      .upload(path, blob, { contentType: 'image/png' });
+    if (upErr) throw upErr;
+    const { error } = await state.supabase.from('custom_stickers').insert({
+      couple_id: state.couple.id, created_by: state.user.id, path,
+      label: caption || '自製',
+    });
+    if (error) throw error;
+    $('#stickerEditor').close();
+    toast('自製 sticker 加好啦');
+    await renderStickerPanel();
+  } catch (err) { status.textContent = `儲存失敗：${err.message}`; }
+});
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {
