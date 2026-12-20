@@ -265,6 +265,11 @@ async function renderHome() {
 async function renderChat() {
   const list = $('#chatList');
   const parts = [];
+  // 相片縮圖連結一齊攞，唔好逐張等。
+  const thumbUrls = new Map(await Promise.all(
+    state.messages.filter((m) => m.kind === 'photo')
+      .map(async (m) => [m.id, await signedUrl('chat-photos', m.photo_thumb_path)]),
+  ));
   for (const m of state.messages) {
     const mine = m.sender_id === state.user.id;
     const time = new Date(m.created_at).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' });
@@ -272,7 +277,7 @@ async function renderChat() {
     if (m.kind === 'text') inner = escapeHtml(m.body);
     else if (m.kind === 'sticker') inner = stickerSvg(m.sticker_id);
     else if (m.kind === 'photo') {
-      const thumb = await signedUrl('chat-photos', m.photo_thumb_path);
+      const thumb = thumbUrls.get(m.id) || '';
       inner = `<img class="photo" src="${thumb}" alt="相片">`;
       if (!mine && m.photo_original_path && !m.photo_deleted_at) {
         inner += `<button class="btn btn-pink btn-small" data-save-photo="${m.id}" type="button">儲存落我手機</button>
@@ -739,7 +744,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v16）' : '通知未開啟，撳上面個掣開啟。（v16）';
+    ? '通知已開啟。（v17）' : '通知未開啟，撳上面個掣開啟。（v17）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -778,6 +783,19 @@ function authMessage(msg) { $('#authMsg').textContent = msg; }
 
 async function enterApp(session) {
   state.user = session.user;
+  // 之前登入過就記住 couple，唔使每次開 app 都等 claim_profile 嗰一轉。
+  try {
+    const cached = JSON.parse(localStorage.getItem('oj-couple') || 'null');
+    if (cached?.userId === session.user.id && cached?.coupleId) {
+      state.couple = { id: cached.coupleId };
+      $('#authView').hidden = true;
+      $('#appView').hidden = false; document.querySelector('.tab-bar').hidden = false;
+      await loadAll();
+      subscribeRealtime();
+      switchTab('home');
+      return;
+    }
+  } catch { /* 用返正常流程 */ }
   const { data: profile, error } = await state.supabase.rpc('claim_profile');
   if (error) {
     authMessage(`呢個電郵未獲授權入呢個秘密空間（${error.message}）。請確認 allowed_emails 已加入你嘅電郵。`);
@@ -785,6 +803,10 @@ async function enterApp(session) {
     return;
   }
   state.couple = { id: profile.couple_id };
+  try {
+    localStorage.setItem('oj-couple',
+      JSON.stringify({ userId: session.user.id, coupleId: profile.couple_id }));
+  } catch { /* 私隱模式 */ }
   $('#authView').hidden = true;
   $('#appView').hidden = false; document.querySelector('.tab-bar').hidden=false;
   await loadAll();

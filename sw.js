@@ -1,5 +1,5 @@
 /* Our Journey service worker：app shell 快取 + Web Push */
-const CACHE = 'our-journey-v16';
+const CACHE = 'our-journey-v17';
 const SHELL = [
   './', './index.html', './css/styles.css', './js/app.js', './js/utils.js',
   './js/stickers.js', './js/vendor/supabase-js-2.120.1.js', './manifest.webmanifest',
@@ -23,18 +23,18 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   // Supabase API / Storage / CDN 一律行網絡，唔快取私人資料。
   if (url.origin !== self.location.origin) return;
-  if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).catch(() => caches.match('./index.html')));
-    return;
-  }
-  // 程式同樣式行網絡優先，避免更新後仲用舊版（例如見唔到新按鈕）。
-  if (/\.(?:js|css)$/.test(url.pathname)) {
+  // 快取優先、背景更新：開 app 即刻有畫面，唔使等網絡；
+  // 新版本喺背景下載，下次開 app 就係新版（檔案名有 ?v= 版本號）。
+  if (request.mode === 'navigate' || /\.(?:js|css)$/.test(url.pathname)) {
     event.respondWith(
-      fetch(request).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(request, copy));
-        return res;
-      }).catch(() => caches.match(request)),
+      caches.match(request, { ignoreSearch: request.mode === 'navigate' }).then((hit) => {
+        const update = fetch(request).then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(request, copy));
+          return res;
+        }).catch(() => hit);
+        return hit || update;
+      }),
     );
     return;
   }
