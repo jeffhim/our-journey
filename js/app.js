@@ -73,9 +73,15 @@ async function loadOlderMessages() {
     list.scrollTop += list.scrollHeight - prevHeight;
   } catch { /* 下次捲到頂再試 */ } finally { loadingOlder = false; }
 }
+let chatFirstRender = true;
 function scrollChatToBottom() {
   const list = $('#chatList');
-  if (list) list.scrollTop = list.scrollHeight;
+  if (!list) return;
+  const go = () => { list.scrollTop = list.scrollHeight; };
+  go();
+  requestAnimationFrame(go);
+  setTimeout(go, 120);
+  setTimeout(go, 450);
 }
 /* 鍵盤彈出時 app 高度跟住 visual viewport，輸入欄貼住鍵盤頂。
    iPhone standalone 有時 innerHeight 會同 visual viewport 一齊縮，
@@ -396,7 +402,9 @@ async function renderChat() {
     }
     parts.push(`<div class="msg-row ${mine ? 'mine' : 'theirs'}">${heart}<div class="msg ${mine ? 'mine' : 'theirs'}">${inner}<span class="meta">${escapeHtml(nameOf(m.sender_id))} · ${time}</span></div></div>`);
   }
-  const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 160;
+  const nearBottom = chatFirstRender
+    || list.scrollHeight - list.scrollTop - list.clientHeight < 160;
+  chatFirstRender = false;
   list.innerHTML = parts.join('') || '<p class="empty">未有訊息，send 第一句啦</p>';
   try { localStorage.setItem('oj-chat-snapshot', list.innerHTML); } catch { /* 太大就唔存 */ }
   $$('[data-save-photo]').forEach((btn) => btn.addEventListener('click', () => savePhotoToPhone(btn.dataset.savePhoto)));
@@ -1075,7 +1083,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v49）' : '通知未開啟，撳上面個掣開啟。（v49）';
+    ? '通知已開啟。（v50）' : '通知未開啟，撳上面個掣開啟。（v50）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
