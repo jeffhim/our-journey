@@ -802,6 +802,50 @@ $('#exportBtn').addEventListener('click', async () => {
   }
 });
 
+/* 易讀版對話紀錄：用戶名 + 日期時間 + 內容，喺 Drive 直接睇得明。 */
+$('#exportChatBtn').addEventListener('click', async () => {
+  const status = $('#exportStatus');
+  status.textContent = '匯出緊對話紀錄…';
+  try {
+    const rows = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await state.supabase.from('messages').select('*')
+        .eq('couple_id', state.couple.id).order('created_at').range(from, from + 999);
+      if (error) throw error;
+      rows.push(...data);
+      if (data.length < 1000) break;
+    }
+    const fmt = new Intl.DateTimeFormat('zh-HK', {
+      timeZone: 'Asia/Hong_Kong', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hour12: false,
+    });
+    const lines = ['Our Journey 對話紀錄', '小謙與小亂嘅秘密空間', ''];
+    let lastDay = '';
+    for (const m of rows) {
+      const when = fmt.format(new Date(m.created_at));
+      const day = when.slice(0, 10);
+      if (day !== lastDay) { lines.push('', `—— ${day} ——`, ''); lastDay = day; }
+      const content = m.kind === 'text' ? m.body
+        : m.kind === 'sticker'
+          ? `[sticker：${STICKERS.find((x) => x.id === m.sticker_id)?.label || m.sticker_id}]`
+          : '[相片]';
+      lines.push(`${nameOf(m.sender_id)}（${when.slice(11)}）：${content}`);
+    }
+    const name = `our-journey-chat-${new Date().toISOString().slice(0, 10)}.txt`;
+    const file = new File([lines.join('\n')], name, { type: 'text/plain' });
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'Our Journey 對話紀錄' });
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file); a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+    status.textContent = `對話紀錄匯出完成：共 ${rows.length} 條。`;
+  } catch (err) {
+    status.textContent = err.name === 'AbortError' ? '已取消匯出。' : `匯出失敗：${err.message}`;
+  }
+});
+
 $('#logoutBtn').addEventListener('click', async () => {
   await state.supabase.auth.signOut();
   location.reload();
@@ -815,7 +859,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v21）' : '通知未開啟，撳上面個掣開啟。（v21）';
+    ? '通知已開啟。（v22）' : '通知未開啟，撳上面個掣開啟。（v22）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
