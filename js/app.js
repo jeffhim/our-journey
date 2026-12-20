@@ -763,6 +763,45 @@ $('#backgroundRemove').addEventListener('click', async () => {
   await loadAll();
 });
 
+/* ---------- 匯出備份 ---------- */
+$('#exportBtn').addEventListener('click', async () => {
+  const status = $('#exportStatus');
+  status.textContent = '匯出緊…';
+  try {
+    const sb = state.supabase; const cid = state.couple.id;
+    const fetchAll = async (table) => {
+      const rows = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await sb.from(table).select('*')
+          .eq('couple_id', cid).order('created_at').range(from, from + 999);
+        if (error) throw error;
+        rows.push(...data);
+        if (data.length < 1000) break;
+      }
+      return rows;
+    };
+    const [messages, events, chores, rewards, redemptions] = await Promise.all(
+      ['messages', 'events', 'chores', 'rewards', 'redemptions'].map(fetchAll));
+    const backup = {
+      app: 'Our Journey', exported_at: new Date().toISOString(),
+      profiles: state.profiles.map(({ id, username, slot }) => ({ id, username, slot })),
+      messages, events, chores, rewards, redemptions,
+    };
+    const name = `our-journey-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    const file = new File([JSON.stringify(backup, null, 2)], name, { type: 'application/json' });
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'Our Journey 備份' });
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file); a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+    status.textContent = `備份完成：${messages.length} 條訊息、${events.length} 個活動。`;
+  } catch (err) {
+    status.textContent = err.name === 'AbortError' ? '已取消匯出。' : `匯出失敗：${err.message}`;
+  }
+});
+
 $('#logoutBtn').addEventListener('click', async () => {
   await state.supabase.auth.signOut();
   location.reload();
@@ -776,7 +815,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v19）' : '通知未開啟，撳上面個掣開啟。（v19）';
+    ? '通知已開啟。（v20）' : '通知未開啟，撳上面個掣開啟。（v20）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
