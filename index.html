@@ -133,11 +133,24 @@
     <!-- 家務 -->
     <section class="tab-page" data-tab="chores" hidden>
       <div class="card">
+        <h2>我哋嘅帳</h2>
+        <div id="moneySummary"></div>
+        <form id="paymentForm" class="stack-form">
+          <div class="form-row">
+            <input id="paymentAmount" type="number" min="1" placeholder="找數金額 HK$" required>
+            <input id="paymentNote" placeholder="備註（例如：PayMe）">
+          </div>
+          <button class="btn btn-primary" type="submit">我過咗錢俾對方，記錄找數</button>
+        </form>
+        <h3>找數記錄</h3>
+        <ul id="paymentList" class="plain-list"></ul>
+      </div>
+      <div class="card">
         <h2>發佈家務任務</h2>
         <form id="choreForm" class="stack-form">
           <input id="choreTitle" required placeholder="例如：洗碗、晾衫、清天竺鼠籠">
           <div class="form-row">
-            <label>積分<input id="chorePoints" type="number" min="1" max="1000" value="20" required></label>
+            <label>金額（HK$）<input id="chorePoints" type="number" min="1" max="1000" value="20" required></label>
             <label>限期<input id="choreDue" type="datetime-local"></label>
           </div>
           <button class="btn btn-primary" type="submit">發佈任務</button>
@@ -147,12 +160,12 @@
       <div class="card"><h2>等對方確認</h2><ul id="chorePendingList" class="plain-list"></ul></div>
       <div class="card"><h2>完成記錄</h2><ul id="choreDoneList" class="plain-list"></ul></div>
       <div class="card">
-        <h2>積分兌換獎勵</h2>
+        <h2>獎勵兌換</h2>
         <div id="rewardGrid" class="reward-grid"></div>
         <form id="rewardForm" class="stack-form">
           <div class="form-row">
             <input id="rewardTitle" placeholder="新獎勵，例如：請飲珍珠奶茶" required>
-            <input id="rewardCost" type="number" min="1" value="50" required aria-label="所需積分">
+            <input id="rewardCost" type="number" min="1" value="50" required aria-label="所需金額">
           </div>
           <div class="segmented" role="group" aria-label="邊個想要">
             <button type="button" data-reward-for="me" class="active">我想要</button>
@@ -268,7 +281,7 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=37"></script>
+<script type="module" src="js/app.js?v=38"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
   <div id="stickerStage">

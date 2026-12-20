@@ -26,7 +26,7 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 
 const state = {
   supabase: null, user: null, me: null, partner: null, couple: null,
-  profiles: [], messages: [], events: [], chores: [], rewards: [], redemptions: [],
+  profiles: [], messages: [], events: [], chores: [], rewards: [], redemptions: [], payments: [],
   signedUrls: new Map(),
   calCursor: new Date(), calSelected: new Date(), calFilter: 'all',
   eventOwner: 'together', editingEventId: null,
@@ -206,6 +206,9 @@ async function loadAll() {
   state.chores = chores.data;
   state.rewards = rewards.data;
   state.redemptions = redemptions.data;
+  const payments = await sb.from('payments').select('*').eq('couple_id', cid)
+    .order('created_at', { ascending: false });
+  state.payments = payments.error ? [] : payments.data;
   await renderAll();
   await markReceipts();
   updateBadge();
@@ -270,7 +273,7 @@ function subscribeRealtime() {
       markReceipts();
       updateBadge();
     });
-  for (const table of ['events', 'chores', 'rewards', 'redemptions', 'profiles']) {
+  for (const table of ['events', 'chores', 'rewards', 'redemptions', 'profiles', 'payments']) {
     channel.on('postgres_changes',
       { event: '*', schema: 'public', table, filter: `couple_id=eq.${cid}` }, reload);
   }
@@ -742,6 +745,34 @@ $('#eventDelete').addEventListener('click', async () => {
 
 /* ---------- 家務 ---------- */
 function renderChores() {
+  const earned = (id) => state.chores
+    .filter((c) => c.status === 'confirmed' && c.completed_by === id)
+    .reduce((sum, c) => sum + c.points, 0);
+  const spent = (id) => state.redemptions
+    .filter((r) => r.redeemed_by === id)
+    .reduce((sum, r) => sum + r.cost, 0);
+  const paidBy = (id) => state.payments
+    .filter((p) => p.from_user === id)
+    .reduce((sum, p) => sum + Number(p.amount), 0);
+  const meEarned = earned(state.user.id), partnerEarned = earned(state.partner.id);
+  const meBalance = meEarned - spent(state.user.id);
+  const partnerBalance = partnerEarned - spent(state.partner.id);
+  // 淨額：正數 = 對方欠我；找數會扣減。
+  const net = (meBalance - partnerBalance) - (paidBy(state.partner.id) - paidBy(state.user.id));
+  $('#moneySummary').innerHTML = `
+    <div class="points-row">
+      <div><strong>${escapeHtml(state.me.username)}</strong><br>賺到 HK$${meEarned}<br>結餘 HK$${meBalance}</div>
+      <div><strong>${escapeHtml(state.partner.username)}</strong><br>賺到 HK$${partnerEarned}<br>結餘 HK$${partnerBalance}</div>
+    </div>
+    <p class="hint">${net === 0 ? '而家冇人欠邊個，數目清晒 ✅'
+      : net > 0 ? `${escapeHtml(state.partner.username)} 仲欠你 HK$${net}（未找數）`
+      : `你仲欠 ${escapeHtml(state.partner.username)} HK$${-net}（未找數）`}</p>`;
+  $('#paymentList').innerHTML = state.payments.length
+    ? state.payments.slice(0, 20).map((p) => `<li>
+        ${escapeHtml(nameOf(p.from_user))} 過咗 HK$${p.amount} 俾 ${escapeHtml(nameOf(p.to_user))}
+        <div class="meta">${formatDateHK(new Date(p.created_at))}${p.note ? ` · ${escapeHtml(p.note)}` : ''}</div>
+      </li>`).join('')
+    : '<li class="empty">未有找數記錄</li>';
   const open = state.chores.filter((c) => c.status === 'open');
   const pending = state.chores.filter((c) => c.status === 'pending');
   const waitingMe = pending.filter((c) => c.completed_by !== state.user.id).length;
@@ -750,17 +781,17 @@ function renderChores() {
   badge.textContent = waitingMe;
 
   $('#choreOpenList').innerHTML = open.length ? open.map((c) => `<li>
-      <strong>${escapeHtml(c.title)}</strong> · ${c.points} 分
+      <strong>${escapeHtml(c.title)}</strong> · HK$${c.points}
       <div class="meta">${escapeHtml(nameOf(c.created_by))} 發佈${c.due_at ? ` · 限期 ${formatDateTimeHK(c.due_at)}` : ''}</div>
       <div class="item-actions"><button class="btn btn-primary btn-small" data-complete-chore="${c.id}" type="button">我做完啦</button></div>
     </li>`).join('') : '<li class="empty">冇等緊做嘅任務</li>';
 
   $('#chorePendingList').innerHTML = pending.length ? pending.map((c) => {
     const mine = c.completed_by === state.user.id;
-    return `<li class="pink"><strong>${escapeHtml(c.title)}</strong> · ${c.points} 分
+    return `<li class="pink"><strong>${escapeHtml(c.title)}</strong> · HK$${c.points}
       <div class="meta">${escapeHtml(nameOf(c.completed_by))} 話做完，等對方確認</div>
-      ${mine ? '<div class="meta">等緊對方確認入分</div>' : `<div class="item-actions">
-        <button class="btn btn-primary btn-small" data-confirm-chore="${c.id}" type="button">確認完成，入分</button>
+      ${mine ? '<div class="meta">等緊對方確認入賬</div>' : `<div class="item-actions">
+        <button class="btn btn-primary btn-small" data-confirm-chore="${c.id}" type="button">確認完成，入賬</button>
         <button class="btn btn-ghost btn-small" data-reject-chore="${c.id}" type="button">未做得好，退回</button></div>`}
     </li>`;
   }).join('') : '<li class="empty">冇等確認嘅任務</li>';
@@ -768,7 +799,7 @@ function renderChores() {
   const done = state.chores.filter((c) => c.status === 'confirmed')
     .sort((a, b) => new Date(b.confirmed_at || b.completed_at) - new Date(a.confirmed_at || a.completed_at));
   $('#choreDoneList').innerHTML = done.length ? done.slice(0, 20).map((c) => `<li>
-      <strong>${escapeHtml(c.title)}</strong> · ${c.points} 分
+      <strong>${escapeHtml(c.title)}</strong> · HK$${c.points}
       <div class="meta">${escapeHtml(nameOf(c.completed_by))} 做完 · ${formatDateHK(new Date(c.confirmed_at || c.completed_at))}</div>
     </li>`).join('') : '<li class="empty">未有完成記錄</li>';
 
@@ -777,10 +808,10 @@ function renderChores() {
     const mine = !r.for_user || r.for_user === state.user.id;
     const pts = computePoints(mine ? state.user.id : state.partner.id, state.chores, state.redemptions);
     return `<div class="reward">
-      <strong>${escapeHtml(r.title)}</strong><span class="cost">${r.cost} 分</span>
+      <strong>${escapeHtml(r.title)}</strong><span class="cost">HK$${r.cost}</span>
       <span class="meta">${mine ? '我想要' : `${escapeHtml(state.partner.username)} 想要`}</span>
       ${mine ? `<button class="btn btn-pink btn-small" data-redeem="${r.id}" type="button" ${pts < r.cost ? 'disabled' : ''}>
-        ${pts < r.cost ? `仲差 ${r.cost - pts} 分` : '兌換'}</button>` : ''}
+        ${pts < r.cost ? `仲差 HK$${r.cost - pts}` : '兌換'}</button>` : ''}
       <div class="item-actions">
         <button class="btn btn-ghost btn-small" data-edit-reward="${r.id}" type="button">修改</button>
         <button class="btn btn-danger btn-small" data-del-reward="${r.id}" type="button">刪除</button>
@@ -798,7 +829,7 @@ function renderChores() {
     ? state.redemptions.slice(0, 10).map((r) => {
       const reward = state.rewards.find((x) => x.id === r.reward_id);
       return `<li class="${r.status === 'pending' ? 'pink' : ''}">
-        ${escapeHtml(nameOf(r.redeemed_by))} 兌換「${escapeHtml(reward?.title || '獎勵')}」（${r.cost} 分）
+        ${escapeHtml(nameOf(r.redeemed_by))} 兌換「${escapeHtml(reward?.title || '獎勵')}」（HK$${r.cost}）
         <div class="meta">${r.status === 'pending' ? '等對方兌現' : '已兌現'} · ${formatDateHK(new Date(r.created_at))}</div>
         ${r.status === 'pending' && r.redeemed_by !== state.user.id
           ? `<div class="item-actions"><button class="btn btn-primary btn-small" data-fulfill="${r.id}" type="button">我兌現咗啦</button></div>` : ''}
@@ -821,14 +852,29 @@ function renderChores() {
     const r = state.rewards.find((x) => x.id === b.dataset.editReward);
     const title = prompt('獎勵名稱', r.title);
     if (title === null) return;
-    const cost = Number(prompt('所需積分', r.cost));
-    if (!title.trim() || !(cost > 0)) { toast('名稱同積分要填啱'); return; }
+    const cost = Number(prompt('所需金額 HK$', r.cost));
+    if (!title.trim() || !(cost > 0)) { toast('名稱同金額要填啱'); return; }
     const { error } = await state.supabase.from('rewards')
       .update({ title: title.trim(), cost }).eq('id', r.id);
     if (error) { toast(error.message); return; }
     await loadAll();
   }));
 }
+
+$('#paymentForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const { error } = await state.supabase.from('payments').insert({
+    couple_id: state.couple.id,
+    from_user: state.user.id,
+    to_user: state.partner.id,
+    amount: Number($('#paymentAmount').value),
+    note: $('#paymentNote').value.trim() || null,
+  });
+  if (error) { toast(`記錄唔到：${error.message}`); return; }
+  e.target.reset();
+  notifyPartner('找數記錄', `${state.me.username} 過咗錢俾你`);
+  await loadAll();
+});
 
 $('#choreForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -852,7 +898,7 @@ async function completeChore(id) {
     status: 'pending', completed_by: state.user.id, completed_at: new Date().toISOString(),
   }).eq('id', id);
   if (error) { toast(error.message); return; }
-  notifyPartner('家務等確認', `${state.me.username} 做完「${chore.title}」，等你確認入分`);
+  notifyPartner('家務等確認', `${state.me.username} 做完「${chore.title}」，等你確認入賬`);
   await loadAll();
 }
 
@@ -863,8 +909,8 @@ async function confirmChore(id, ok) {
     : { status: 'open', completed_by: null, completed_at: null };
   const { error } = await state.supabase.from('chores').update(patch).eq('id', id);
   if (error) { toast(error.message); return; }
-  notifyPartner(ok ? '積分入賬' : '任務退回',
-    ok ? `「${chore.title}」確認完成，+${chore.points} 分` : `「${chore.title}」俾退回，要再做過`);
+  notifyPartner(ok ? '金額入賬' : '任務退回',
+    ok ? `「${chore.title}」確認完成，+HK$${chore.points}` : `「${chore.title}」俾退回，要再做過`);
   await loadAll();
 }
 
@@ -894,7 +940,7 @@ async function redeemReward(id) {
     couple_id: state.couple.id, reward_id: id, redeemed_by: state.user.id, cost: reward.cost,
   });
   if (error) { toast(error.message); return; }
-  notifyPartner('獎勵兌換', `${state.me.username} 用 ${reward.cost} 分兌換「${reward.title}」，等你兌現`);
+  notifyPartner('獎勵兌換', `${state.me.username} 用 HK$${reward.cost} 兌換「${reward.title}」，等你兌現`);
   toast('兌換成功，等對方兌現');
   await loadAll();
 }
@@ -1062,7 +1108,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v37）' : '通知未開啟，撳上面個掣開啟。（v37）';
+    ? '通知已開啟。（v38）' : '通知未開啟，撳上面個掣開啟。（v38）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
