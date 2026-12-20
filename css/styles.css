@@ -121,7 +121,7 @@ figure:last-child .avatar-lg{border-color:var(--pink)}
 .cal-head{display:flex; justify-content:space-between; align-items:center}
 .cal-legend{display:flex; gap:1rem; justify-content:center; font-size:.85rem; color:var(--muted); margin:.4rem 0}
 .dot{display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:.3rem}
-.dot.together{background:var(--blue-deep)} .dot.me{background:var(--blue)} .dot.partner{background:var(--pink-deep)}
+.dot.together{background:var(--blue-deep)} .dot.me{background:#8a5a33} .dot.partner{background:#f06ba8}
 #calFilters{margin-bottom:.8rem}
 .cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:.3rem}
 .cal-dow{text-align:center; color:var(--muted); font-size:.8rem; padding:.3rem 0}
@@ -270,3 +270,10 @@ dialog{max-height:calc(var(--app-height,100dvh) - 2rem);overflow-y:auto}
 .sticker-cell>button{width:100%}
 .sticker-del{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:0;background:#e5484d;color:#fff;font-weight:700;cursor:pointer;z-index:1}
 #stickerPack{width:100%;margin:0 0 .6rem;padding:.7rem;border:1px solid var(--pink-soft);border-radius:12px}
+
+#eventDialog{width:100vw;max-width:100vw;height:var(--app-height,100dvh);max-height:var(--app-height,100dvh);
+  margin:0;border:0;border-radius:0;padding:0;overflow-x:hidden}
+#eventDialog form{height:100%;overflow-y:auto;overflow-x:hidden;padding:0 1rem 1.5rem}
+#eventDialog .row-between{position:sticky;top:0;background:var(--white);z-index:2;
+  padding:calc(.8rem + env(safe-area-inset-top)) 0 .6rem}
+#eventDialog input,#eventDialog select,#eventDialog textarea{max-width:100%}

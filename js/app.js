@@ -575,10 +575,20 @@ function renderCalendar() {
         ${o.event.category ? ` · ${escapeHtml(o.event.category)}` : ''}
         ${o.event.location ? ` · ${escapeHtml(o.event.location)}` : ''}</div>
         ${o.event.memo ? `<div>${escapeHtml(o.event.memo)}</div>` : ''}
-        <div class="item-actions"><button class="btn btn-ghost btn-small" data-edit-event="${o.event.id}" type="button">修改</button></div>
+        <div class="item-actions">
+          <button class="btn btn-ghost btn-small" data-edit-event="${o.event.id}" type="button">修改</button>
+          <button class="btn btn-danger btn-small" data-del-event="${o.event.id}" type="button">刪除</button>
+        </div>
       </li>`).join('')
     : '<li class="empty">呢日未有活動</li>';
   $$('[data-edit-event]').forEach((btn) => btn.addEventListener('click', () => openEventDialog(btn.dataset.editEvent)));
+  $$('[data-del-event]').forEach((btn) => btn.addEventListener('click', async () => {
+    if (!confirm('刪除呢個活動？')) return;
+    const { error } = await state.supabase.from('events').delete().eq('id', btn.dataset.delEvent);
+    if (error) { toast(`刪唔到：${error.message}`); return; }
+    toast('活動已刪除');
+    await loadAll();
+  }));
 }
 
 $('#calPrev').addEventListener('click', () => {
@@ -627,6 +637,18 @@ function openEventDialog(eventId = null) {
 }
 $('#addEventBtn').addEventListener('click', () => openEventDialog());
 $('#eventClose').addEventListener('click', () => $('#eventDialog').close());
+
+$('#eventStart').addEventListener('change', () => {
+  const start = $('#eventStart').value;
+  if (!start) return;
+  const end = new Date(start);
+  end.setHours(end.getHours() + 1);
+  const pad = (n) => String(n).padStart(2, '0');
+  $('#eventEnd').value = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}T${pad(end.getHours())}:${pad(end.getMinutes())}`;
+  const endInput = $('#eventEnd');
+  endInput.focus();
+  try { endInput.showPicker(); } catch { /* iOS 未必支援，focus 住等佢撳 */ }
+});
 
 $('#eventForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -943,7 +965,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v27）' : '通知未開啟，撳上面個掣開啟。（v27）';
+    ? '通知已開啟。（v28）' : '通知未開啟，撳上面個掣開啟。（v28）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
