@@ -1,5 +1,5 @@
 /* Our Journey service worker：app shell 快取 + Web Push */
-const CACHE = 'our-journey-v22';
+const CACHE = 'our-journey-v23';
 const SHELL = [
   './', './index.html', './css/styles.css', './js/app.js', './js/utils.js',
   './js/stickers.js', './js/vendor/supabase-js-2.120.1.js', './manifest.webmanifest',
@@ -50,6 +50,9 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   let data = { title: 'Our Journey', body: '有新訊息', url: './' };
   try { data = { ...data, ...event.data.json() }; } catch { /* 用預設 */ }
+  if (data.badge && 'setAppBadge' in self.navigator) {
+    self.navigator.setAppBadge(data.badge).catch(() => {});
+  }
   event.waitUntil(self.registration.showNotification(data.title, {
     body: data.body,
     icon: 'assets/icons/icon-192.png',

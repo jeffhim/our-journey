@@ -175,7 +175,8 @@ async function loadAll() {
   state.rewards = rewards.data;
   state.redemptions = redemptions.data;
   await renderAll();
-  markReceipts();
+  await markReceipts();
+  updateBadge();
 }
 
 /* 心心狀態：對方訊息到咗我部機就標 delivered，開住聊天頁睇到就標 read。
@@ -203,6 +204,21 @@ async function markReceipts() {
   } catch { /* 下次 loadAll 再試 */ } finally { markingReceipts = false; }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) markReceipts(); });
+
+/* 主畫面圖示紅色數字：未讀訊息數。 */
+async function updateBadge() {
+  if (!('setAppBadge' in navigator) || !state.couple) return;
+  try {
+    const { count, error } = await state.supabase.from('messages')
+      .select('id', { count: 'exact', head: true })
+      .eq('couple_id', state.couple.id)
+      .neq('sender_id', state.user.id)
+      .is('read_at', null);
+    if (error) return;
+    if (count > 0) await navigator.setAppBadge(count);
+    else await navigator.clearAppBadge();
+  } catch { /* 不支援就唔顯示 */ }
+}
 
 let realtimeDone=false;
 function subscribeRealtime() {
@@ -859,7 +875,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v22）' : '通知未開啟，撳上面個掣開啟。（v22）';
+    ? '通知已開啟。（v23）' : '通知未開啟，撳上面個掣開啟。（v23）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
