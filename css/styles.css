@@ -243,3 +243,9 @@ dialog{max-height:calc(var(--app-height,100dvh) - 2rem);overflow-y:auto}
 
 /* v12: 鍵盤彈出時 app 跟住 visual viewport 頂部，輸入欄唔會彈到頂 */
 #appView{position:fixed;left:0;right:0;top:var(--app-top,0px)}
+
+.msg-row{display:flex; align-items:flex-end; gap:.35rem}
+.msg-row.mine{justify-content:flex-end}
+.msg-row.theirs{justify-content:flex-start}
+.msg-row .heart{font-size:1rem; line-height:1; color:#c9a7b4; padding-bottom:.45rem}
+.msg-row .heart.delivered{color:#f06ba8}

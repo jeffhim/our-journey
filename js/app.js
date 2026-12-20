@@ -40,11 +40,13 @@ function toast(msg) {
 }
 
 /* ---------- 分頁切換：永遠由頂部開始 ---------- */
+let activeTab = 'home';
 function switchTab(name) {
+  activeTab = name;
   $$('.tab-page').forEach((p) => { p.hidden = p.dataset.tab !== name; });
   $$('[data-tab-btn]').forEach((b) => b.classList.toggle('active', b.dataset.tabBtn === name));
   const page = $(`.tab-page[data-tab="${name}"]`);
-  if (name === 'chat') scrollChatToBottom();
+  if (name === 'chat') { scrollChatToBottom(); markReceipts(); }
   else if (page) page.scrollTop = 0;
 }
 function scrollChatToBottom() {
@@ -144,7 +146,34 @@ async function loadAll() {
   state.rewards = rewards.data;
   state.redemptions = redemptions.data;
   await renderAll();
+  markReceipts();
 }
+
+/* 心心狀態：對方訊息到咗我部機就標 delivered，開住聊天頁睇到就標 read。
+   資料庫未加欄位之前（delivered_at 唔存在）就乜都唔做。 */
+let markingReceipts = false;
+async function markReceipts() {
+  if (markingReceipts || !state.messages?.length) return;
+  if (!('delivered_at' in state.messages[0])) return;
+  const now = new Date().toISOString();
+  const theirs = state.messages.filter((m) => m.sender_id !== state.user.id);
+  const undelivered = theirs.filter((m) => !m.delivered_at).map((m) => m.id);
+  const unread = activeTab === 'chat' && !document.hidden
+    ? theirs.filter((m) => !m.read_at).map((m) => m.id) : [];
+  if (!undelivered.length && !unread.length) return;
+  markingReceipts = true;
+  try {
+    if (undelivered.length) {
+      await state.supabase.from('messages')
+        .update({ delivered_at: now }).in('id', undelivered);
+    }
+    if (unread.length) {
+      await state.supabase.from('messages')
+        .update({ read_at: now, delivered_at: now }).in('id', unread);
+    }
+  } catch { /* 下次 loadAll 再試 */ } finally { markingReceipts = false; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) markReceipts(); });
 
 let realtimeDone=false;
 function subscribeRealtime() {
@@ -239,7 +268,13 @@ async function renderChat() {
         inner += '<span class="meta">原圖已儲存並刪除雲端副本</span>';
       }
     }
-    parts.push(`<div class="msg ${mine ? 'mine' : 'theirs'}">${inner}<span class="meta">${escapeHtml(nameOf(m.sender_id))} · ${time}</span></div>`);
+    let heart = '';
+    if (mine && 'delivered_at' in m && !m.read_at) {
+      heart = m.delivered_at
+        ? '<span class="heart delivered" title="已送達">♥</span>'
+        : '<span class="heart" title="未送達">♡</span>';
+    }
+    parts.push(`<div class="msg-row ${mine ? 'mine' : 'theirs'}">${heart}<div class="msg ${mine ? 'mine' : 'theirs'}">${inner}<span class="meta">${escapeHtml(nameOf(m.sender_id))} · ${time}</span></div></div>`);
   }
   const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 160;
   list.innerHTML = parts.join('') || '<p class="empty">未有訊息，send 第一句啦</p>';
@@ -691,7 +726,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v14）' : '通知未開啟，撳上面個掣開啟。（v14）';
+    ? '通知已開啟。（v15）' : '通知未開啟，撳上面個掣開啟。（v15）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
