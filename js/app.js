@@ -244,7 +244,12 @@ async function markReceipts() {
     }
   } catch { /* 下次 loadAll 再試 */ } finally { markingReceipts = false; }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) markReceipts(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { markReceipts(); if (state.user) loadAll().catch(() => {}); }
+});
+setInterval(() => {
+  if (!document.hidden && state.user && activeTab === 'chat') loadAll().catch(() => {});
+}, 10000);
 
 /* 主畫面圖示紅色數字：未讀訊息數。 */
 async function updateBadge() {
@@ -1083,7 +1088,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v50）' : '通知未開啟，撳上面個掣開啟。（v50）';
+    ? '通知已開啟。（v51）' : '通知未開啟，撳上面個掣開啟。（v51）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -1497,6 +1502,7 @@ $('#stickerSaveBtn').addEventListener('click', async () => {
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {
     if (e.data?.type === 'open-chat' && state.user) switchTab('chat');
+    if (e.data?.type === 'push-received' && state.user) loadAll().catch(() => {});
   });
 }
 signedCacheLoad();

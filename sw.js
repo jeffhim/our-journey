@@ -1,5 +1,5 @@
 /* Our Journey service worker：app shell 快取 + Web Push */
-const CACHE = 'our-journey-v50';
+const CACHE = 'our-journey-v51';
 const SHELL = [
   './', './index.html', './css/styles.css', './js/app.js', './js/utils.js',
   './js/stickers.js', './js/vendor/supabase-js-2.120.1.js', './manifest.webmanifest',
@@ -65,12 +65,16 @@ self.addEventListener('push', (event) => {
   if (data.badge && 'setAppBadge' in self.navigator) {
     self.navigator.setAppBadge(data.badge).catch(() => {});
   }
-  event.waitUntil(self.registration.showNotification(data.title, {
+  event.waitUntil(Promise.all([
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then((clients) => clients.forEach((c) => c.postMessage({ type: 'push-received' }))),
+    self.registration.showNotification(data.title, {
     body: data.body,
     icon: 'assets/icons/icon-192.png',
     badge: 'assets/icons/icon-192.png',
     data: { url: data.url || './' },
-  }));
+    }),
+  ]));
 });
 
 self.addEventListener('notificationclick', (event) => {
