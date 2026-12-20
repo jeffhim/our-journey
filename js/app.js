@@ -422,7 +422,14 @@ async function renderStickerPanel() {
     if (!packs.has(pack)) packs.set(pack, []);
     packs.get(pack).push(c);
   }
-  let html = `<h4>小奶奶</h4><div class="sticker-grid">`
+  let html = `<div class="sticker-panel-head"><h4>Sticker</h4>
+    <button type="button" class="sticker-gear" id="stickerGear" aria-label="管理 package">⚙️</button></div>
+    <div id="stickerPackListView" hidden>
+      <button type="button" class="pack-row" data-pack-jump="小奶奶"><span>小奶奶</span><span>${STICKERS.length} 個</span></button>
+      ${[...packs].map(([name, items]) =>
+        `<button type="button" class="pack-row" data-pack-jump="${escapeHtml(name)}"><span>${escapeHtml(name)}</span><span>${items.length} 個</span></button>`).join('')}
+    </div>
+    <h4 data-pack-head="小奶奶">小奶奶</h4><div class="sticker-grid">`
     + STICKERS.map((s) =>
       `<button type="button" data-sticker="${s.id}">${stickerSvg(s.id)}<small>${s.label}</small></button>`).join('')
     + '</div>';
@@ -434,7 +441,7 @@ async function renderStickerPanel() {
         <button type="button" class="sticker-del" data-del-sticker="${c.id}" data-del-path="${c.path}" aria-label="刪除">×</button>
       </div>`;
     }));
-    html += `<h4>${escapeHtml(pack)}</h4><div class="sticker-grid">${cells.join('')}</div>`;
+    html += `<h4 data-pack-head="${escapeHtml(pack)}">${escapeHtml(pack)}</h4><div class="sticker-grid">${cells.join('')}</div>`;
   }
   html += `<div class="sticker-grid" style="margin-top:.6rem">
     <label class="sticker-add">＋<small>自製 sticker</small><input id="customStickerInput" type="file" accept="image/*" hidden></label>
@@ -443,6 +450,15 @@ async function renderStickerPanel() {
   $('#stickerPackList').innerHTML = [...packs.keys()]
     .filter((p) => p !== '未分類')
     .map((p) => `<option value="${escapeHtml(p)}">`).join('');
+  $('#stickerGear').addEventListener('click', () => {
+    const view = $('#stickerPackListView');
+    view.hidden = !view.hidden;
+  });
+  $$('[data-pack-jump]').forEach((btn) => btn.addEventListener('click', () => {
+    $('#stickerPackListView').hidden = true;
+    document.querySelector(`[data-pack-head="${btn.dataset.packJump}"]`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
   $$('[data-sticker]').forEach((btn) => btn.addEventListener('click', async () => {
     $('#stickerPanel').hidden = true;
     const id = btn.dataset.sticker;
@@ -965,7 +981,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v28）' : '通知未開啟，撳上面個掣開啟。（v28）';
+    ? '通知已開啟。（v29）' : '通知未開啟，撳上面個掣開啟。（v29）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -1193,6 +1209,44 @@ $('#stickerCanvas').addEventListener('pointerup', () => { stickerDrawing = false
 
 $('#stickerCancelBtn').addEventListener('click', () => $('#stickerEditor').close());
 
+const captionState = { x: 0.5, y: 0.86, size: 44 };
+function syncCaptionOverlay() {
+  const overlay = $('#stickerCaptionOverlay');
+  const text = $('#stickerCaption').value.trim();
+  overlay.hidden = !text;
+  overlay.textContent = text;
+  const stageW = $('#stickerStage').clientWidth || 360;
+  overlay.style.left = `${captionState.x * 100}%`;
+  overlay.style.top = `${captionState.y * 100}%`;
+  overlay.style.fontSize = `${captionState.size * stageW / 512}px`;
+  overlay.style.color = $('#captionColor').value;
+  overlay.style.background = $('#captionBgOn').checked ? $('#captionBg').value : 'transparent';
+}
+['stickerCaption', 'captionColor', 'captionBg', 'captionBgOn'].forEach((id) =>
+  document.getElementById(id).addEventListener('input', syncCaptionOverlay));
+$('#captionBigger').addEventListener('click', () => {
+  captionState.size = Math.min(120, captionState.size + 8); syncCaptionOverlay();
+});
+$('#captionSmaller').addEventListener('click', () => {
+  captionState.size = Math.max(20, captionState.size - 8); syncCaptionOverlay();
+});
+(() => {
+  const overlay = $('#stickerCaptionOverlay');
+  let drag = null;
+  overlay.addEventListener('pointerdown', (e) => {
+    drag = { id: e.pointerId };
+    overlay.setPointerCapture(e.pointerId);
+  });
+  overlay.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const rect = $('#stickerStage').getBoundingClientRect();
+    captionState.x = Math.min(0.95, Math.max(0.05, (e.clientX - rect.left) / rect.width));
+    captionState.y = Math.min(0.95, Math.max(0.05, (e.clientY - rect.top) / rect.height));
+    syncCaptionOverlay();
+  });
+  overlay.addEventListener('pointerup', () => { drag = null; });
+})();
+
 $('#stickerSaveBtn').addEventListener('click', async () => {
   const status = $('#stickerEditorStatus');
   try {
@@ -1200,13 +1254,20 @@ $('#stickerSaveBtn').addEventListener('click', async () => {
     const ctx = canvas.getContext('2d');
     const caption = $('#stickerCaption').value.trim();
     if (caption) {
-      ctx.font = 'bold 44px "Huninn", sans-serif';
+      ctx.font = `bold ${captionState.size}px "Huninn", sans-serif`;
       ctx.textAlign = 'center';
-      ctx.lineWidth = 10;
-      ctx.strokeStyle = '#fff';
-      ctx.strokeText(caption, 256, 478);
-      ctx.fillStyle = '#4a3421';
-      ctx.fillText(caption, 256, 478);
+      ctx.textBaseline = 'middle';
+      const cx = captionState.x * 512, cy = captionState.y * 512;
+      if ($('#captionBgOn').checked) {
+        const w = ctx.measureText(caption).width + captionState.size * 0.7;
+        const h = captionState.size * 1.45;
+        ctx.fillStyle = $('#captionBg').value;
+        ctx.beginPath();
+        ctx.roundRect(cx - w / 2, cy - h / 2, w, h, h / 3);
+        ctx.fill();
+      }
+      ctx.fillStyle = $('#captionColor').value;
+      ctx.fillText(caption, cx, cy);
     }
     const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
     const path = `${state.couple.id}/custom-stickers/${Date.now()}.png`;

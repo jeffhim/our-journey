@@ -277,3 +277,14 @@ dialog{max-height:calc(var(--app-height,100dvh) - 2rem);overflow-y:auto}
 #eventDialog .row-between{position:sticky;top:0;background:var(--white);z-index:2;
   padding:calc(.8rem + env(safe-area-inset-top)) 0 .6rem}
 #eventDialog input,#eventDialog select,#eventDialog textarea{max-width:100%}
+
+.sticker-panel .sticker-del{min-height:0!important;width:22px;height:22px;padding:0;font-size:.8rem;line-height:1}
+.sticker-panel-head{display:flex;justify-content:space-between;align-items:center}
+.sticker-gear{border:0;background:transparent;font-size:1.3rem;cursor:pointer;padding:.2rem}
+.pack-row{display:flex;justify-content:space-between;width:100%;padding:.7rem .4rem;border:0;border-bottom:1px solid var(--pink-soft);background:transparent;font-size:1rem;cursor:pointer;text-align:left}
+#stickerStage{position:relative}
+#stickerCaptionOverlay{position:absolute;left:50%;top:86%;transform:translate(-50%,-50%);
+  font-weight:700;padding:.15em .5em;border-radius:.5em;cursor:grab;touch-action:none;
+  white-space:nowrap;user-select:none;-webkit-user-select:none}
+.caption-tools{align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.6rem}
+.caption-tools input[type=color]{width:38px;height:32px;border:0;background:transparent;padding:0}

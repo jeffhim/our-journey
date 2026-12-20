@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=12">
+<link rel="stylesheet" href="css/styles.css?v=13">
 <script src="config.js" onerror="window.__ojConfigMissing=true"></script>
 </head>
 <body>
@@ -263,16 +263,26 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=28"></script>
+<script type="module" src="js/app.js?v=29"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
-  <canvas id="stickerCanvas" width="512" height="512"></canvas>
+  <div id="stickerStage">
+    <canvas id="stickerCanvas" width="512" height="512"></canvas>
+    <div id="stickerCaptionOverlay" hidden></div>
+  </div>
   <p id="stickerEditorStatus" class="hint"></p>
   <div class="form-row">
     <button id="stickerBgBtn" class="btn btn-ghost" type="button">自動去背景</button>
     <button id="stickerDrawBtn" class="btn btn-ghost" type="button">畫畫</button>
   </div>
-  <input id="stickerCaption" type="text" placeholder="加句 caption（可留空）" maxlength="30">
+  <input id="stickerCaption" type="text" placeholder="加句 caption，之後可以拉去任何位置（可留空）" maxlength="30">
+  <div class="form-row caption-tools">
+    <label>字色<input id="captionColor" type="color" value="#4a3421"></label>
+    <label>底色<input id="captionBg" type="color" value="#ffffff"></label>
+    <label><input id="captionBgOn" type="checkbox" checked>有底色</label>
+    <button id="captionSmaller" class="btn btn-ghost" type="button">A−</button>
+    <button id="captionBigger" class="btn btn-ghost" type="button">A＋</button>
+  </div>
   <input id="stickerPack" type="text" placeholder="放入邊個 package（可留空）" maxlength="30" list="stickerPackList">
   <datalist id="stickerPackList"></datalist>
   <div class="form-row">
