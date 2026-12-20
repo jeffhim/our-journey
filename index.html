@@ -74,12 +74,12 @@
         <div class="chip-row" id="anniversaryChips"></div>
       </div>
       <div class="card">
-        <h2>家務積分</h2>
+        <h2>家務帳目</h2>
         <div class="points-row">
-          <div class="points-box blue"><span id="pointsNameA"></span><strong id="pointsA">0</strong><small>分</small></div>
-          <div class="points-box pink"><span id="pointsNameB"></span><strong id="pointsB">0</strong><small>分</small></div>
+          <div class="points-box blue"><span id="pointsNameA"></span><small>HK$</small><strong id="pointsA">0</strong></div>
+          <div class="points-box pink"><span id="pointsNameB"></span><small>HK$</small><strong id="pointsB">0</strong></div>
         </div>
-        <button class="btn btn-primary" data-goto="chores" type="button">去做家務賺分</button>
+        <button class="btn btn-primary" data-goto="chores" type="button">去做家務賺錢</button>
       </div>
       <div class="card">
         <h2>即將到來</h2>
@@ -169,56 +169,6 @@
       <div class="card"><h2>等對方確認</h2><ul id="chorePendingList" class="plain-list"></ul></div>
       <div class="card"><h2>完成記錄</h2><ul id="choreDoneList" class="plain-list"></ul></div>
       <div class="card">
-        <h2>獎勵兌換</h2>
-        <div id="rewardGrid" class="reward-grid"></div>
-        <form id="rewardForm" class="stack-form">
-          <div class="form-row">
-            <input id="rewardTitle" placeholder="新獎勵，例如：請飲珍珠奶茶" required>
-            <input id="rewardCost" type="number" min="1" value="50" required aria-label="所需金額">
-          </div>
-          <div class="segmented" role="group" aria-label="邊個想要">
-            <button type="button" data-reward-for="me" class="active">我想要</button>
-            <button type="button" data-reward-for="partner">佢想要</button>
-          </div>
-          <button class="btn btn-pink" type="submit">新增獎勵</button>
-        </form>
-        <h3>兌換記錄</h3>
-        <ul id="redemptionList" class="plain-list"></ul>
-      </div>
-    </section>
-
-    <!-- 設定 -->
-    <section class="tab-page" data-tab="settings" hidden>
-      <div class="card">
-        <h2>帳戶</h2>
-        <p id="accountInfo" class="hint"></p>
-        <button id="logoutBtn" class="btn btn-ghost" type="button">登出</button>
-      </div>
-      <div class="card">
-        <h2>我嘅設定</h2>
-        <form id="profileForm" class="stack-form">
-          <label>我嘅用戶名<input id="myUsername" maxlength="30" required></label>
-          <label>我嘅照片<input id="myAvatarInput" type="file" accept="image/*"></label>
-          <button class="btn btn-primary" type="submit">儲存</button>
-        </form>
-        <p class="hint">你只可以改自己嘅用戶名同照片；對方嗰邊會顯示你揀嘅名同相。</p>
-        <div class="partner-display">
-          <img id="partnerAvatar" class="avatar-md" alt="">
-          <div><strong id="partnerName"></strong><p class="hint">對方（只顯示，唔改得）</p></div>
-        </div>
-      </div>
-      <div class="card">
-        <h2>我哋嘅背景相</h2>
-        <form id="backgroundForm" class="stack-form">
-          <label>背景照片（雙方都可以改）<input id="backgroundInput" type="file" accept="image/*"></label>
-          <label>遮罩濃度<input id="backgroundOverlay" type="range" min="0" max="90" value="55"></label>
-          <div class="form-row">
-            <button class="btn btn-primary" type="submit">儲存背景</button>
-            <button class="btn btn-ghost" id="backgroundRemove" type="button">移除背景</button>
-          </div>
-        </form>
-      </div>
-      <div class="card">
         <h2>通知</h2>
         <p class="hint">iPhone 要先將 app 加到主畫面，再由主畫面圖示開，先可以收 push 通知。</p>
         <button id="notifyBtn" class="btn btn-pink" type="button">開啟通知</button>
@@ -290,7 +240,7 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=42"></script>
+<script type="module" src="js/app.js?v=43"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
   <div id="stickerStage">

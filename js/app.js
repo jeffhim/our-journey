@@ -756,8 +756,8 @@ function renderChores() {
     .filter((p) => p.from_user === id && p.status === 'confirmed')
     .reduce((sum, p) => sum + Number(p.amount), 0);
   const meEarned = earned(state.user.id), partnerEarned = earned(state.partner.id);
-  const meBalance = meEarned - spent(state.user.id);
-  const partnerBalance = partnerEarned - spent(state.partner.id);
+  const meBalance = meEarned;
+  const partnerBalance = partnerEarned;
   // 淨額：正數 = 對方欠我；找數會扣減。
   const net = (meBalance - partnerBalance) - (paidBy(state.partner.id) - paidBy(state.user.id));
   $('#moneySummary').innerHTML = `
@@ -820,40 +820,6 @@ function renderChores() {
       <div class="meta">${escapeHtml(nameOf(c.completed_by))} 做完 · ${formatDateHK(new Date(c.confirmed_at || c.completed_at))}</div>
     </li>`).join('') : '<li class="empty">未有完成記錄</li>';
 
-  const myPoints = computePoints(state.user.id, state.chores, state.redemptions);
-  const rewardCard = (r) => {
-    const mine = !r.for_user || r.for_user === state.user.id;
-    const pts = computePoints(mine ? state.user.id : state.partner.id, state.chores, state.redemptions);
-    return `<div class="reward">
-      <strong>${escapeHtml(r.title)}</strong><span class="cost">HK$${r.cost}</span>
-      <span class="meta">${mine ? '我想要' : `${escapeHtml(state.partner.username)} 想要`}</span>
-      ${mine ? `<button class="btn btn-pink btn-small" data-redeem="${r.id}" type="button" ${pts < r.cost ? 'disabled' : ''}>
-        ${pts < r.cost ? `仲差 HK$${r.cost - pts}` : '兌換'}</button>` : ''}
-      <div class="item-actions">
-        <button class="btn btn-ghost btn-small" data-edit-reward="${r.id}" type="button">修改</button>
-        <button class="btn btn-danger btn-small" data-del-reward="${r.id}" type="button">刪除</button>
-      </div>
-    </div>`;
-  };
-  const myRewards = state.rewards.filter((r) => !r.for_user || r.for_user === state.user.id);
-  const partnerRewards = state.rewards.filter((r) => r.for_user && r.for_user !== state.user.id);
-  $('#rewardGrid').innerHTML = state.rewards.length
-    ? `<h3>我想要</h3><div class="reward-grid">${myRewards.map(rewardCard).join('') || '<p class="empty">未有</p>'}</div>
-       <h3>${escapeHtml(state.partner.username)} 想要</h3><div class="reward-grid">${partnerRewards.map(rewardCard).join('') || '<p class="empty">未有</p>'}</div>`
-    : '<p class="empty">未有獎勵，加一個啦</p>';
-
-  $('#redemptionList').innerHTML = state.redemptions.length
-    ? state.redemptions.slice(0, 10).map((r) => {
-      const reward = state.rewards.find((x) => x.id === r.reward_id);
-      return `<li class="${r.status === 'pending' ? 'pink' : ''}">
-        ${escapeHtml(nameOf(r.redeemed_by))} 兌換「${escapeHtml(reward?.title || '獎勵')}」（HK$${r.cost}）
-        <div class="meta">${r.status === 'pending' ? '等對方兌現' : '已兌現'} · ${formatDateHK(new Date(r.created_at))}</div>
-        ${r.status === 'pending' && r.redeemed_by !== state.user.id
-          ? `<div class="item-actions"><button class="btn btn-primary btn-small" data-fulfill="${r.id}" type="button">我兌現咗啦</button></div>` : ''}
-      </li>`;
-    }).join('')
-    : '<li class="empty">未有兌換記錄</li>';
-
   $$('[data-confirm-payment]').forEach((b) => b.addEventListener('click', async () => {
     const { error } = await state.supabase.from('payments')
       .update({ status: 'confirmed', confirmed_at: new Date().toISOString() })
@@ -880,33 +846,12 @@ function renderChores() {
   $$('[data-complete-chore]').forEach((b) => b.addEventListener('click', () => completeChore(b.dataset.completeChore)));
   $$('[data-confirm-chore]').forEach((b) => b.addEventListener('click', () => confirmChore(b.dataset.confirmChore, true)));
   $$('[data-reject-chore]').forEach((b) => b.addEventListener('click', () => confirmChore(b.dataset.rejectChore, false)));
-  $$('[data-redeem]').forEach((b) => b.addEventListener('click', () => redeemReward(b.dataset.redeem)));
-  $$('[data-fulfill]').forEach((b) => b.addEventListener('click', () => fulfillRedemption(b.dataset.fulfill)));
-  $$('[data-del-reward]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('刪除呢個獎勵？')) return;
-    const { error } = await state.supabase.from('rewards').delete().eq('id', b.dataset.delReward);
-    if (error) { toast(error.message); return; }
-    await loadAll();
-  }));
-  $$('[data-edit-reward]').forEach((b) => b.addEventListener('click', async () => {
-    const r = state.rewards.find((x) => x.id === b.dataset.editReward);
-    const title = prompt('獎勵名稱', r.title);
-    if (title === null) return;
-    const cost = Number(prompt('所需金額 HK$', r.cost));
-    if (!title.trim() || !(cost > 0)) { toast('名稱同金額要填啱'); return; }
-    const { error } = await state.supabase.from('rewards')
-      .update({ title: title.trim(), cost }).eq('id', r.id);
-    if (error) { toast(error.message); return; }
-    await loadAll();
-  }));
 }
 
 $('#paymentForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const { error } = await state.supabase.from('payments').insert({
-    couple_id: state.couple.id,
-    from_user: state.user.id,
-    to_user: state.partner.id,
+    couple_id: state.couple.id, from_user: state.user.id, to_user: state.partner.id,
     amount: Number($('#paymentAmount').value),
     note: $('#paymentNote').value.trim() || null,
   });
@@ -922,13 +867,11 @@ $('#choreForm').addEventListener('submit', async (e) => {
   if (!due) { toast('限期一定要填'); return; }
   const title = $('#choreTitle').value.trim();
   const { error } = await state.supabase.from('chores').insert({
-    couple_id: state.couple.id,
-    title,
+    couple_id: state.couple.id, title,
     points: Number($('#chorePoints').value),
     due_at: new Date(due).toISOString(),
     repeat: $('#choreRepeat').value || null,
-    status: 'proposed',
-    created_by: state.user.id,
+    status: 'proposed', created_by: state.user.id,
   });
   if (error) { toast(`發佈失敗：${error.message}`); return; }
   e.target.reset(); $('#chorePoints').value = 20;
@@ -969,308 +912,6 @@ async function confirmChore(id, ok) {
   await loadAll();
 }
 
-let rewardFor = 'me';
-$$('[data-reward-for]').forEach((b) => b.addEventListener('click', () => {
-  rewardFor = b.dataset.rewardFor;
-  $$('[data-reward-for]').forEach((x) => x.classList.toggle('active', x === b));
-}));
-
-$('#rewardForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const { error } = await state.supabase.from('rewards').insert({
-    couple_id: state.couple.id,
-    title: $('#rewardTitle').value.trim(),
-    cost: Number($('#rewardCost').value),
-    created_by: state.user.id,
-    for_user: rewardFor === 'me' ? state.user.id : state.partner.id,
-  });
-  if (error) { toast(error.message); return; }
-  e.target.reset(); $('#rewardCost').value = 50;
-  await loadAll();
-});
-
-async function redeemReward(id) {
-  const reward = state.rewards.find((r) => r.id === id);
-  const { error } = await state.supabase.from('redemptions').insert({
-    couple_id: state.couple.id, reward_id: id, redeemed_by: state.user.id, cost: reward.cost,
-  });
-  if (error) { toast(error.message); return; }
-  notifyPartner('獎勵兌換', `${state.me.username} 用 HK$${reward.cost} 兌換「${reward.title}」，等你兌現`);
-  toast('兌換成功，等對方兌現');
-  await loadAll();
-}
-
-async function fulfillRedemption(id) {
-  const { error } = await state.supabase.from('redemptions').update({
-    status: 'fulfilled', fulfilled_by: state.user.id, fulfilled_at: new Date().toISOString(),
-  }).eq('id', id);
-  if (error) { toast(error.message); return; }
-  await loadAll();
-}
-
-/* ---------- 設定 ---------- */
-async function renderSettings() {
-  $('#accountInfo').textContent = `登入緊：${state.user?.email || ''}（${state.me?.username || ''}）`;
-  $('#myUsername').value = state.me?.username || '';
-  $('#partnerName').textContent = state.partner?.username || '未加入';
-  $('#partnerAvatar').src = await avatarUrl(state.partner);
-  updateNotifyStatus();
-}
-
-$('#profileForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  try {
-    const patch = { username: $('#myUsername').value.trim() };
-    const file = $('#myAvatarInput').files[0];
-    if (file) {
-      const blob = await resizeImage(file, 512, 0.85);
-      const path = `${state.couple.id}/${state.user.id}/avatar-${Date.now()}.jpg`;
-      const { error } = await state.supabase.storage.from('avatars')
-        .upload(path, blob, { contentType: 'image/jpeg', upsert: true });
-      if (error) throw error;
-      patch.avatar_path = path;
-    }
-    // RLS 只容許改自己嗰行；對方名同相改唔到。
-    const { error } = await state.supabase.from('profiles').update(patch).eq('id', state.user.id);
-    if (error) throw error;
-    $('#myAvatarInput').value = '';
-    toast('儲存好啦');
-    await loadAll();
-  } catch (err) { toast(`儲存失敗：${err.message}`); }
-});
-
-$('#backgroundForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  try {
-    const patch = { background_overlay: Number($('#backgroundOverlay').value) / 100 };
-    const file = $('#backgroundInput').files[0];
-    if (file) {
-      const blob = await resizeImage(file, 1600, 0.85);
-      const path = `${state.couple.id}/background-${Date.now()}.jpg`;
-      const { error } = await state.supabase.storage.from('backgrounds')
-        .upload(path, blob, { contentType: 'image/jpeg', upsert: true });
-      if (error) throw error;
-      patch.background_path = path;
-    }
-    const { error } = await state.supabase.from('couples').update(patch).eq('id', state.couple.id);
-    if (error) throw error;
-    $('#backgroundInput').value = '';
-    toast('背景更新好啦，雙方都見到');
-    await loadAll();
-  } catch (err) { toast(`儲存失敗：${err.message}`); }
-});
-
-$('#backgroundRemove').addEventListener('click', async () => {
-  const { error } = await state.supabase.from('couples')
-    .update({ background_path: null }).eq('id', state.couple.id);
-  if (error) { toast(error.message); return; }
-  await loadAll();
-});
-
-/* ---------- 匯出備份 ---------- */
-$('#exportBtn').addEventListener('click', async () => {
-  const status = $('#exportStatus');
-  status.textContent = '匯出緊…';
-  try {
-    const sb = state.supabase; const cid = state.couple.id;
-    const fetchAll = async (table) => {
-      const rows = [];
-      for (let from = 0; ; from += 1000) {
-        const { data, error } = await sb.from(table).select('*')
-          .eq('couple_id', cid).order('created_at').range(from, from + 999);
-        if (error) throw error;
-        rows.push(...data);
-        if (data.length < 1000) break;
-      }
-      return rows;
-    };
-    const [messages, events, chores, rewards, redemptions] = await Promise.all(
-      ['messages', 'events', 'chores', 'rewards', 'redemptions'].map(fetchAll));
-    const backup = {
-      app: 'Our Journey', exported_at: new Date().toISOString(),
-      profiles: state.profiles.map(({ id, username, slot }) => ({ id, username, slot })),
-      messages, events, chores, rewards, redemptions,
-    };
-    const name = `our-journey-backup-${new Date().toISOString().slice(0, 10)}.txt`;
-    const file = new File([JSON.stringify(backup, null, 2)], name, { type: 'text/plain' });
-    if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: 'Our Journey 備份' });
-    } else {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(file); a.download = name; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    }
-    status.textContent = `備份完成：${messages.length} 條訊息、${events.length} 個活動。`;
-  } catch (err) {
-    status.textContent = err.name === 'AbortError' ? '已取消匯出。' : `匯出失敗：${err.message}`;
-  }
-});
-
-/* 易讀版對話紀錄：用戶名 + 日期時間 + 內容，喺 Drive 直接睇得明。 */
-$('#exportChatBtn').addEventListener('click', async () => {
-  const status = $('#exportStatus');
-  status.textContent = '匯出緊對話紀錄…';
-  try {
-    const rows = [];
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await state.supabase.from('messages').select('*')
-        .eq('couple_id', state.couple.id).order('created_at').range(from, from + 999);
-      if (error) throw error;
-      rows.push(...data);
-      if (data.length < 1000) break;
-    }
-    const fmt = new Intl.DateTimeFormat('zh-HK', {
-      timeZone: 'Asia/Hong_Kong', year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', hour12: false,
-    });
-    const lines = ['Our Journey 對話紀錄', '小謙與小亂嘅秘密空間', ''];
-    let lastDay = '';
-    for (const m of rows) {
-      const when = fmt.format(new Date(m.created_at));
-      const day = when.slice(0, 10);
-      if (day !== lastDay) { lines.push('', `—— ${day} ——`, ''); lastDay = day; }
-      const content = m.kind === 'text' ? m.body
-        : m.kind === 'sticker'
-          ? `[sticker：${STICKERS.find((x) => x.id === m.sticker_id)?.label || m.sticker_id}]`
-          : '[相片]';
-      lines.push(`${nameOf(m.sender_id)}（${when.slice(11)}）：${content}`);
-    }
-    const name = `our-journey-chat-${new Date().toISOString().slice(0, 10)}.txt`;
-    const file = new File([lines.join('\n')], name, { type: 'text/plain' });
-    if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: 'Our Journey 對話紀錄' });
-    } else {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(file); a.download = name; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    }
-    status.textContent = `對話紀錄匯出完成：共 ${rows.length} 條。`;
-  } catch (err) {
-    status.textContent = err.name === 'AbortError' ? '已取消匯出。' : `匯出失敗：${err.message}`;
-  }
-});
-
-$('#logoutBtn').addEventListener('click', async () => {
-  await state.supabase.auth.signOut();
-  location.reload();
-});
-
-/* ---------- Push 通知 ---------- */
-function updateNotifyStatus() {
-  const el = $('#notifyStatus');
-  if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
-    el.textContent = '呢個瀏覽器唔支援 push；iPhone 請加到主畫面再由圖示開啟（iOS 16.4+）。';
-    return;
-  }
-  el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v42）' : '通知未開啟，撳上面個掣開啟。（v42）';
-}
-
-$('#notifyBtn').addEventListener('click', async () => {
-  try {
-    if (!cfg.vapidPublicKey || cfg.vapidPublicKey.includes('YOUR-')) {
-      toast('未設定 VAPID public key，睇 README'); return;
-    }
-    const permission = await Notification.requestPermission();
-    if (permission !== 'granted') { toast('你未允許通知'); updateNotifyStatus(); return; }
-    const registration = await navigator.serviceWorker.ready;
-    // 強制換新 subscription：舊 endpoint 可能綁住已刪除嘅主畫面 app，
-    // Apple 收咗 push 都送唔到而家呢個 app。
-    const existing = await registration.pushManager.getSubscription();
-    if (existing) {
-      await state.supabase.from('push_subscriptions')
-        .delete().eq('endpoint', existing.endpoint);
-      await existing.unsubscribe();
-    }
-    const subscription = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(cfg.vapidPublicKey),
-    });
-    const json = subscription.toJSON();
-    const { error } = await state.supabase.from('push_subscriptions').upsert({
-      user_id: state.user.id, couple_id: state.couple.id, endpoint: json.endpoint,
-      p256dh: json.keys.p256dh, auth: json.keys.auth, user_agent: navigator.userAgent,
-    }, { onConflict: 'endpoint' });
-    if (error) throw error;
-    toast('通知開啟好啦');
-    updateNotifyStatus();
-  } catch (err) { toast(`開啟通知失敗：${err.message}`); }
-});
-
-/* ---------- 登入 ---------- */
-function authMessage(msg) { $('#authMsg').textContent = msg; }
-
-async function enterApp(session) {
-  state.user = session.user;
-  // 之前登入過就記住 couple，唔使每次開 app 都等 claim_profile 嗰一轉。
-  try {
-    const cached = JSON.parse(localStorage.getItem('oj-couple') || 'null');
-    if (cached?.userId === session.user.id && cached?.coupleId) {
-      state.couple = { id: cached.coupleId };
-      $('#authView').hidden = true;
-      $('#appView').hidden = false; document.querySelector('.tab-bar').hidden = false;
-      await loadAll();
-      subscribeRealtime();
-      switchTab('chat');
-      return;
-    }
-  } catch { /* 用返正常流程 */ }
-  const { data: profile, error } = await state.supabase.rpc('claim_profile');
-  if (error) {
-    authMessage(`呢個電郵未獲授權入呢個秘密空間（${error.message}）。請確認 allowed_emails 已加入你嘅電郵。`);
-    await state.supabase.auth.signOut();
-    return;
-  }
-  state.couple = { id: profile.couple_id };
-  try {
-    localStorage.setItem('oj-couple',
-      JSON.stringify({ userId: session.user.id, coupleId: profile.couple_id }));
-  } catch { /* 私隱模式 */ }
-  $('#authView').hidden = true;
-  $('#appView').hidden = false; document.querySelector('.tab-bar').hidden=false;
-  await loadAll();
-  subscribeRealtime();
-  switchTab('chat');
-}
-
-function wireAuth() {
-  $('#authForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    authMessage('登入緊…');
-    try {
-      const { data, error } = await state.supabase.auth.signInWithPassword({
-        email: $('#authEmail').value.trim(), password: $('#authPassword').value,
-      });
-      if (error) { authMessage(error.message); return; }
-      authMessage('登入成功，載入緊…');
-      await enterApp(data.session);
-    } catch (err) { authMessage(`登入出錯：${err.message}`); }
-  });
-  $('#signUpBtn').addEventListener('click', async () => {
-    const password = $('#authPassword').value;
-    if (password.length < 8) { authMessage('密碼最少 8 個字，或者用 magic link。'); return; }
-    const { data, error } = await state.supabase.auth.signUp({
-      email: $('#authEmail').value.trim(), password,
-    });
-    if (error) { authMessage(error.message); return; }
-    if (data.session) await enterApp(data.session);
-    else authMessage('帳戶建立好啦，去電郵撳確認連結，再返嚟登入。');
-  });
-  $('#forgotPasswordBtn').addEventListener('click', async () => {
-    const email = $('#authEmail').value.trim();
-    if (!email) { authMessage('填咗電郵先。'); return; }
-    const { error } = await state.supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname + '?reset=1' });
-    authMessage(error ? error.message : '重設密碼電郵已寄出，去電郵撳連結，返嚟設定新密碼。');
-  });
-  $('#magicLinkBtn').addEventListener('click', async () => {
-    const email = $('#authEmail').value.trim();
-    if (!email) { authMessage('填咗電郵先。'); return; }
-    const { error } = await state.supabase.auth.signInWithOtp({
-      email, options: { emailRedirectTo: location.href },
-    });
-    authMessage(error ? error.message : 'Magic link 已寄出，去電郵撳連結登入。');
-  });
-}
 
 /* ---------- 啟動 ---------- */
 async function boot() {
