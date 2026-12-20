@@ -1,5 +1,5 @@
 /* Our Journey service worker：app shell 快取 + Web Push */
-const CACHE = 'our-journey-v35';
+const CACHE = 'our-journey-v36';
 const SHELL = [
   './', './index.html', './css/styles.css', './js/app.js', './js/utils.js',
   './js/stickers.js', './js/vendor/supabase-js-2.120.1.js', './manifest.webmanifest',
@@ -21,7 +21,19 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  // Supabase API / Storage / CDN 一律行網絡，唔快取私人資料。
+  // Supabase 相片：快取優先，第二次開即刻顯示（連結本身有簽名保護）。
+  if (url.hostname.endsWith('.supabase.co') && url.pathname.includes('/storage/v1/object/sign/')) {
+    event.respondWith(
+      caches.open('our-journey-photos').then(async (cache) => {
+        const hit = await cache.match(request);
+        if (hit) return hit;
+        const res = await fetch(request);
+        if (res.ok) cache.put(request, res.clone());
+        return res;
+      }),
+    );
+    return;
+  }
   if (url.origin !== self.location.origin) return;
   // 快取優先、背景更新：開 app 即刻有畫面，唔使等網絡；
   // 新版本喺背景下載，下次開 app 就係新版（檔案名有 ?v= 版本號）。

@@ -135,14 +135,46 @@ async function notifyPartner(title, body, messageId) {
   } catch (err) { toast(`通知 send 唔到：${err.message}`); }
 }
 
+const SIGNED_TTL = 7 * 24 * 3600;
+function signedCacheLoad() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('oj-signed') || '{}');
+    const now = Date.now();
+    for (const [key, entry] of Object.entries(raw)) {
+      if (entry.exp > now) state.signedUrls.set(key, entry.url);
+    }
+  } catch { /* ignore */ }
+}
+function signedCacheSave() {
+  try {
+    const out = {};
+    const exp = Date.now() + (SIGNED_TTL - 3600) * 1000;
+    for (const [key, url] of state.signedUrls) out[key] = { url, exp };
+    localStorage.setItem('oj-signed', JSON.stringify(out));
+  } catch { /* ignore */ }
+}
 async function signedUrl(bucket, path) {
   if (!path) return '';
   const key = `${bucket}/${path}`;
   if (state.signedUrls.has(key)) return state.signedUrls.get(key);
-  const { data } = await state.supabase.storage.from(bucket).createSignedUrl(path, 3600);
+  const { data } = await state.supabase.storage.from(bucket)
+    .createSignedUrl(path, SIGNED_TTL);
   const url = data?.signedUrl || '';
-  if (url) state.signedUrls.set(key, url);
+  if (url) { state.signedUrls.set(key, url); signedCacheSave(); }
   return url;
+}
+async function signedUrlsBatch(bucket, paths) {
+  const missing = [...new Set(paths.filter(Boolean))]
+    .filter((path) => !state.signedUrls.has(`${bucket}/${path}`));
+  if (missing.length) {
+    const { data } = await state.supabase.storage.from(bucket)
+      .createSignedUrls(missing, SIGNED_TTL);
+    for (const item of data || []) {
+      if (item.signedUrl) state.signedUrls.set(`${bucket}/${item.path}`, item.signedUrl);
+    }
+    signedCacheSave();
+  }
+  return new Map(paths.map((path) => [path, state.signedUrls.get(`${bucket}/${path}`) || '']));
 }
 
 async function loadAll() {
@@ -323,10 +355,13 @@ async function renderChat() {
   const list = $('#chatList');
   const parts = [];
   // 相片縮圖連結一齊攞，唔好逐張等。
-  const thumbUrls = new Map(await Promise.all(
-    state.messages.filter((m) => m.kind === 'photo')
-      .map(async (m) => [m.id, await signedUrl('chat-photos', m.photo_thumb_path)]),
-  ));
+  const photoMsgs = state.messages.filter((m) => m.kind === 'photo');
+  const thumbByPath = await signedUrlsBatch('chat-photos',
+    photoMsgs.map((m) => m.photo_thumb_path));
+  const thumbUrls = new Map(photoMsgs.map((m) => [m.id, thumbByPath.get(m.photo_thumb_path)]));
+  await signedUrlsBatch('chat-photos', state.messages
+    .filter((m) => m.kind === 'sticker' && m.sticker_id?.startsWith('custom:'))
+    .map((m) => m.sticker_id.slice(7)));
   for (const m of state.messages) {
     const mine = m.sender_id === state.user.id;
     const time = new Date(m.created_at).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' });
@@ -339,7 +374,7 @@ async function renderChat() {
     else if (m.kind === 'sticker') inner = stickerSvg(m.sticker_id);
     else if (m.kind === 'photo') {
       const thumb = thumbUrls.get(m.id) || '';
-      inner = `<img class="photo" src="${thumb}" alt="相片">`;
+      inner = `<img class="photo" src="${thumb}" alt="相片" loading="lazy" decoding="async">`;
       if (!mine && m.photo_original_path && !m.photo_deleted_at) {
         inner += `<button class="btn btn-pink btn-small" data-save-photo="${m.id}" type="button">儲存落我手機</button>
           <span class="meta">儲存後雲端原圖會自動刪除</span>`;
@@ -981,7 +1016,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v35）' : '通知未開啟，撳上面個掣開啟。（v35）';
+    ? '通知已開啟。（v36）' : '通知未開啟，撳上面個掣開啟。（v36）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -1396,4 +1431,5 @@ if ('serviceWorker' in navigator) {
     if (e.data?.type === 'open-chat' && state.user) switchTab('chat');
   });
 }
+signedCacheLoad();
 boot();
