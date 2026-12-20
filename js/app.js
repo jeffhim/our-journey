@@ -981,7 +981,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v31）' : '通知未開啟，撳上面個掣開啟。（v31）';
+    ? '通知已開啟。（v32）' : '通知未開啟，撳上面個掣開啟。（v32）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -1160,8 +1160,20 @@ function drawStickerImage(img) {
   ctx.drawImage(img, (512 - w) / 2, (512 - h) / 2, w, h);
 }
 
+let bgRemovalModule = null;
+function preloadBgRemoval() {
+  if (!bgRemovalModule) {
+    bgRemovalModule = import(
+      'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm')
+      .then(async (m) => { await m.preload({ model: 'small' }); return m; })
+      .catch(() => null);
+  }
+  return bgRemovalModule;
+}
+
 async function openStickerEditor(file) {
   stickerFile = file;
+  preloadBgRemoval();
   stickerDrawMode = false;
   $('#stickerCaption').value = '';
   captionState.x = 0.5; captionState.y = 0.86; captionState.size = 44; captionState.angle = 0;
@@ -1176,9 +1188,15 @@ $('#stickerBgBtn').addEventListener('click', async () => {
   const status = $('#stickerEditorStatus');
   status.textContent = '去背景中…第一次用要下載模型，可能要等一陣。';
   try {
-    const { removeBackground } = await import(
-      'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm');
-    const blob = await removeBackground(stickerFile);
+    const mod = await preloadBgRemoval();
+    if (!mod) throw new Error('模型載入失敗');
+    const small = await resizeImage(stickerFile, 512, 0.9);
+    const blob = await mod.removeBackground(small, {
+      model: 'small',
+      progress: (key, current, total) => {
+        if (total) status.textContent = `去背景中…${Math.round(current / total * 100)}%`;
+      },
+    });
     const img = await createImageBitmap(blob);
     drawStickerImage(img);
     status.textContent = '背景去好啦，可以再畫畫或者加 caption。';
