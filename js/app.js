@@ -220,15 +220,27 @@ async function ensureRepeatRounds() {
       if (!missed.length) continue;
       const rows = missed
         .filter((d) => !state.chores.some((c) =>
-          c.title === chore.title && c.due_at === d.toISOString() && !c.repeat))
+          c.title === chore.title && !c.repeat && c.due_at
+          && new Date(c.due_at).getTime() === d.getTime()))
         .map((d) => ({
           couple_id: state.couple.id, title: chore.title, points: chore.points,
           due_at: d.toISOString(), repeat: null,
           status: 'open', created_by: chore.created_by,
         }));
-      if (rows.length) await state.supabase.from('chores').insert(rows);
-      await state.supabase.from('chores')
-        .update({ due_at: due.toISOString() }).eq('id', chore.id);
+      /* 先用舊限期做條件「認領」主任務：兩部機同時開 app，
+         只有一部認領成功去補輪次，另一部唔會重複補。 */
+      const { data: claimed, error: claimError } = await state.supabase
+        .from('chores').update({ due_at: due.toISOString() })
+        .eq('id', chore.id).eq('due_at', chore.due_at).select('id');
+      if (claimError || !claimed?.length) continue;
+      if (rows.length) {
+        const { error: insertError } = await state.supabase.from('chores').insert(rows);
+        if (insertError) {
+          /* 補唔到就還原限期，下次開 app 再試，唔好唔見咗漏咗嘅輪次。 */
+          await state.supabase.from('chores').update({ due_at: chore.due_at })
+            .eq('id', chore.id).eq('due_at', due.toISOString());
+        }
+      }
     }
     const { data } = await state.supabase.from('chores').select('*')
       .eq('couple_id', state.couple.id).order('created_at', { ascending: false });
@@ -1057,8 +1069,11 @@ async function confirmChore(id, ok) {
   const patch = ok
     ? { status: 'confirmed', confirmed_by: state.user.id, confirmed_at: new Date().toISOString() }
     : { status: 'open', completed_by: null, completed_at: null };
-  const { error } = await state.supabase.from('chores').update(patch).eq('id', id);
+  /* 只准由 pending 轉走：連撳兩下確認都只會入賬同開下一輪一次。 */
+  const { data: updated, error } = await state.supabase.from('chores')
+    .update(patch).eq('id', id).eq('status', 'pending').select('id');
   if (error) { toast(error.message); return; }
+  if (!updated?.length) { await loadAll(); return; }
   if (ok && chore.repeat) {
     // 遲確認：漏咗嘅每一輪補返出嚟逐輪確認，主任務開下一輪。
     // 冇期限就照開下一輪（唔加期限），重複唔會斷。
@@ -1256,7 +1271,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v61）' : '通知未開啟，撳上面個掣開啟。（v61）';
+    ? '通知已開啟。（v62）' : '通知未開啟，撳上面個掣開啟。（v62）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
