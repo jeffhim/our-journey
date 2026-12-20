@@ -151,12 +151,21 @@
           <input id="choreTitle" required placeholder="例如：洗碗、晾衫、清天竺鼠籠">
           <div class="form-row">
             <label>金額（HK$）<input id="chorePoints" type="number" min="1" max="1000" value="20" required></label>
-            <label>限期<input id="choreDue" type="datetime-local"></label>
+            <label>限期（必填）<input id="choreDue" type="datetime-local" required></label>
           </div>
-          <button class="btn btn-primary" type="submit">發佈任務</button>
+          <label>重複頻率
+            <select id="choreRepeat">
+              <option value="">唔重複（一次過）</option>
+              <option value="daily">每日</option>
+              <option value="weekly">每星期</option>
+              <option value="monthly">每月</option>
+            </select>
+          </label>
+          <button class="btn btn-primary" type="submit">發佈任務（等對方確認合理）</button>
         </form>
       </div>
-      <div class="card"><h2>等緊做</h2><ul id="choreOpenList" class="plain-list"></ul></div>
+      <div class="card"><h2>等對方確認任務合理</h2><ul id="choreProposedList" class="plain-list"></ul></div>
+      <div class="card"><h2>等緊做（邊個做咗先都得）</h2><ul id="choreOpenList" class="plain-list"></ul></div>
       <div class="card"><h2>等對方確認</h2><ul id="chorePendingList" class="plain-list"></ul></div>
       <div class="card"><h2>完成記錄</h2><ul id="choreDoneList" class="plain-list"></ul></div>
       <div class="card">
@@ -281,7 +290,7 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=41"></script>
+<script type="module" src="js/app.js?v=42"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
   <div id="stickerStage">

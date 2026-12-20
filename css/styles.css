@@ -292,3 +292,7 @@ dialog{max-height:calc(var(--app-height,100dvh) - 2rem);overflow-y:auto}
 .form-row>*{min-width:0;flex:1}
 .form-row input{width:100%;min-width:0}
 .reward .item-actions{justify-content:center}
+
+.form-row label{flex:1 1 0;min-width:0}
+.form-row input,.form-row select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+input[type="datetime-local"]{-webkit-appearance:none;appearance:none}

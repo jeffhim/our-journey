@@ -777,12 +777,25 @@ function renderChores() {
           ? `<div class="item-actions"><button class="btn btn-primary btn-small" data-confirm-payment="${p.id}" type="button">我收到錢啦，確認</button></div>` : ''}
       </li>`).join('')
     : '<li class="empty">未有找數記錄</li>';
+  const proposed = state.chores.filter((c) => c.status === 'proposed');
   const open = state.chores.filter((c) => c.status === 'open');
   const pending = state.chores.filter((c) => c.status === 'pending');
-  const waitingMe = pending.filter((c) => c.completed_by !== state.user.id).length;
+  const waitingMe = pending.filter((c) => c.completed_by !== state.user.id).length
+    + proposed.filter((c) => c.created_by !== state.user.id).length
+    + state.payments.filter((p) => p.status === 'pending' && p.to_user === state.user.id).length;
   const badge = $('#choreBadge');
   badge.hidden = waitingMe === 0;
   badge.textContent = waitingMe;
+
+  $('#choreProposedList').innerHTML = proposed.length ? proposed.map((c) => `<li class="pink">
+      <strong>${escapeHtml(c.title)}</strong> · HK$${c.points}
+      <div class="meta">${escapeHtml(nameOf(c.created_by))} 發佈 · 限期 ${formatDateTimeHK(c.due_at)}${c.repeat ? ` · ${{ daily: '每日重複', weekly: '每星期重複', monthly: '每月重複' }[c.repeat] || ''}` : ''}</div>
+      ${c.created_by === state.user.id
+        ? '<div class="meta">等對方確認呢個任務合理</div>'
+        : `<div class="item-actions">
+            <button class="btn btn-primary btn-small" data-approve-chore="${c.id}" type="button">合理，確認任務</button>
+            <button class="btn btn-ghost btn-small" data-reject-proposal="${c.id}" type="button">唔合理，取消</button></div>`}
+    </li>`).join('') : '<li class="empty">冇等確認嘅新任務</li>';
 
   $('#choreOpenList').innerHTML = open.length ? open.map((c) => `<li>
       <strong>${escapeHtml(c.title)}</strong> · HK$${c.points}
@@ -849,6 +862,21 @@ function renderChores() {
     notifyPartner('找數確認', `${state.me.username} 確認收到錢，條數更新咗`);
     await loadAll();
   }));
+  $$('[data-approve-chore]').forEach((b) => b.addEventListener('click', async () => {
+    const c = state.chores.find((x) => x.id === b.dataset.approveChore);
+    const { error } = await state.supabase.from('chores').update({ status: 'open' }).eq('id', c.id);
+    if (error) { toast(error.message); return; }
+    notifyPartner('任務已確認', `${state.me.username} 確認「${c.title}」合理，邊個做咗先都得`);
+    await loadAll();
+  }));
+  $$('[data-reject-proposal]').forEach((b) => b.addEventListener('click', async () => {
+    const c = state.chores.find((x) => x.id === b.dataset.rejectProposal);
+    if (!confirm('取消呢個任務？')) return;
+    const { error } = await state.supabase.from('chores').delete().eq('id', c.id);
+    if (error) { toast(error.message); return; }
+    notifyPartner('任務取消', `${state.me.username} 覺得「${c.title}」唔合理，取消咗`);
+    await loadAll();
+  }));
   $$('[data-complete-chore]').forEach((b) => b.addEventListener('click', () => completeChore(b.dataset.completeChore)));
   $$('[data-confirm-chore]').forEach((b) => b.addEventListener('click', () => confirmChore(b.dataset.confirmChore, true)));
   $$('[data-reject-chore]').forEach((b) => b.addEventListener('click', () => confirmChore(b.dataset.rejectChore, false)));
@@ -891,16 +919,20 @@ $('#paymentForm').addEventListener('submit', async (e) => {
 $('#choreForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const due = $('#choreDue').value;
+  if (!due) { toast('限期一定要填'); return; }
+  const title = $('#choreTitle').value.trim();
   const { error } = await state.supabase.from('chores').insert({
     couple_id: state.couple.id,
-    title: $('#choreTitle').value.trim(),
+    title,
     points: Number($('#chorePoints').value),
-    due_at: due ? new Date(due).toISOString() : null,
+    due_at: new Date(due).toISOString(),
+    repeat: $('#choreRepeat').value || null,
+    status: 'proposed',
     created_by: state.user.id,
   });
   if (error) { toast(`發佈失敗：${error.message}`); return; }
   e.target.reset(); $('#chorePoints').value = 20;
-  notifyPartner('新家務任務', `${state.me.username} 發佈咗新任務`);
+  notifyPartner('新任務等確認', `${state.me.username} 發佈「${title}」，等你確認合唔合理`);
   await loadAll();
 });
 
@@ -921,8 +953,19 @@ async function confirmChore(id, ok) {
     : { status: 'open', completed_by: null, completed_at: null };
   const { error } = await state.supabase.from('chores').update(patch).eq('id', id);
   if (error) { toast(error.message); return; }
+  if (ok && chore.repeat && chore.due_at) {
+    const next = new Date(chore.due_at);
+    if (chore.repeat === 'daily') next.setDate(next.getDate() + 1);
+    if (chore.repeat === 'weekly') next.setDate(next.getDate() + 7);
+    if (chore.repeat === 'monthly') next.setMonth(next.getMonth() + 1);
+    await state.supabase.from('chores').insert({
+      couple_id: state.couple.id, title: chore.title, points: chore.points,
+      due_at: next.toISOString(), repeat: chore.repeat,
+      status: 'open', created_by: chore.created_by,
+    });
+  }
   notifyPartner(ok ? '金額入賬' : '任務退回',
-    ok ? `「${chore.title}」確認完成，+HK$${chore.points}` : `「${chore.title}」俾退回，要再做過`);
+    ok ? `「${chore.title}」確認完成，${nameOf(chore.completed_by)} +HK$${chore.points}` : `「${chore.title}」俾退回，要再做過`);
   await loadAll();
 }
 
@@ -1120,7 +1163,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v41）' : '通知未開啟，撳上面個掣開啟。（v41）';
+    ? '通知已開啟。（v42）' : '通知未開啟，撳上面個掣開啟。（v42）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
