@@ -981,7 +981,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v30）' : '通知未開啟，撳上面個掣開啟。（v30）';
+    ? '通知已開啟。（v31）' : '通知未開啟，撳上面個掣開啟。（v31）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -1164,6 +1164,8 @@ async function openStickerEditor(file) {
   stickerFile = file;
   stickerDrawMode = false;
   $('#stickerCaption').value = '';
+  captionState.x = 0.5; captionState.y = 0.86; captionState.size = 44; captionState.angle = 0;
+  syncCaptionOverlay();
   $('#stickerEditorStatus').textContent = '';
   const img = await createImageBitmap(file);
   drawStickerImage(img);
@@ -1209,7 +1211,7 @@ $('#stickerCanvas').addEventListener('pointerup', () => { stickerDrawing = false
 
 $('#stickerCancelBtn').addEventListener('click', () => $('#stickerEditor').close());
 
-const captionState = { x: 0.5, y: 0.86, size: 44 };
+const captionState = { x: 0.5, y: 0.86, size: 44, angle: 0 };
 function syncCaptionOverlay() {
   const overlay = $('#stickerCaptionOverlay');
   const text = $('#stickerCaption').value.trim();
@@ -1219,6 +1221,7 @@ function syncCaptionOverlay() {
   overlay.style.left = `${captionState.x * 100}%`;
   overlay.style.top = `${captionState.y * 100}%`;
   overlay.style.fontSize = `${captionState.size * stageW / 512}px`;
+  overlay.style.transform = `translate(-50%,-50%) rotate(${captionState.angle}rad)`;
   overlay.style.color = $('#captionColor').value;
   overlay.style.background = $('#captionBgOn').checked ? $('#captionBg').value : 'transparent';
 }
@@ -1231,73 +1234,105 @@ $('#captionSmaller').addEventListener('click', () => {
   captionState.size = Math.max(20, captionState.size - 8); syncCaptionOverlay();
 });
 (() => {
-  const overlay = $('#stickerCaptionOverlay');
+  const stage = $('#stickerStage');
   const pointers = new Map();
   let pinchStart = null;
-  overlay.addEventListener('pointerdown', (e) => {
+  let dragOffset = null;
+  const toStage = (e) => {
+    const rect = stage.getBoundingClientRect();
+    return { x: (e.clientX - rect.left) / rect.width,
+             y: (e.clientY - rect.top) / rect.height };
+  };
+  stage.addEventListener('pointerdown', (e) => {
+    if ($('#stickerCaptionOverlay').hidden || stickerDrawMode) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    overlay.setPointerCapture(e.pointerId);
+    stage.setPointerCapture(e.pointerId);
     if (pointers.size === 2) {
       const [a, b] = [...pointers.values()];
-      pinchStart = { dist: Math.hypot(a.x - b.x, a.y - b.y), size: captionState.size };
+      pinchStart = { dist: Math.hypot(a.x - b.x, a.y - b.y), size: captionState.size,
+        angle: Math.atan2(b.y - a.y, b.x - a.x), captionAngle: captionState.angle };
+      dragOffset = null;
+    } else if (pointers.size === 1) {
+      const pos = toStage(e);
+      dragOffset = { x: captionState.x - pos.x, y: captionState.y - pos.y };
     }
   });
-  overlay.addEventListener('pointermove', (e) => {
+  stage.addEventListener('pointermove', (e) => {
     if (!pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 2 && pinchStart) {
       const [a, b] = [...pointers.values()];
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
-      captionState.size = Math.min(140, Math.max(16,
-        pinchStart.size * dist / pinchStart.dist));
-      syncCaptionOverlay();
+      if (pinchStart.dist > 0) {
+        captionState.size = Math.min(140, Math.max(16,
+          pinchStart.size * dist / pinchStart.dist));
+        captionState.angle = pinchStart.captionAngle
+          + (Math.atan2(b.y - a.y, b.x - a.x) - pinchStart.angle);
+        syncCaptionOverlay();
+      }
       return;
     }
-    const rect = $('#stickerStage').getBoundingClientRect();
-    captionState.x = Math.min(0.95, Math.max(0.05, (e.clientX - rect.left) / rect.width));
-    captionState.y = Math.min(0.95, Math.max(0.05, (e.clientY - rect.top) / rect.height));
-    syncCaptionOverlay();
+    if (pointers.size === 1 && dragOffset) {
+      const pos = toStage(e);
+      captionState.x = Math.min(0.95, Math.max(0.05, pos.x + dragOffset.x));
+      captionState.y = Math.min(0.95, Math.max(0.05, pos.y + dragOffset.y));
+      syncCaptionOverlay();
+    }
   });
   const release = (e) => {
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinchStart = null;
+    if (pointers.size === 0) dragOffset = null;
+    else dragOffset = null; // 放開一隻手指後唔好跳去剩低嗰隻手指位置
   };
-  overlay.addEventListener('pointerup', release);
-  overlay.addEventListener('pointercancel', release);
+  stage.addEventListener('pointerup', release);
+  stage.addEventListener('pointercancel', release);
 })();
 
 $('#stickerSaveBtn').addEventListener('click', async () => {
   const status = $('#stickerEditorStatus');
   try {
-    const canvas = $('#stickerCanvas');
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 512;
     const ctx = canvas.getContext('2d');
+    ctx.drawImage($('#stickerCanvas'), 0, 0);
     const caption = $('#stickerCaption').value.trim();
     if (caption) {
       ctx.font = `bold ${captionState.size}px "Huninn", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const cx = captionState.x * 512, cy = captionState.y * 512;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(captionState.angle);
       if ($('#captionBgOn').checked) {
         const w = ctx.measureText(caption).width + captionState.size * 0.7;
         const h = captionState.size * 1.45;
         ctx.fillStyle = $('#captionBg').value;
         ctx.beginPath();
-        ctx.roundRect(cx - w / 2, cy - h / 2, w, h, h / 3);
+        ctx.roundRect(-w / 2, -h / 2, w, h, h / 3);
         ctx.fill();
       }
       ctx.fillStyle = $('#captionColor').value;
-      ctx.fillText(caption, cx, cy);
+      ctx.fillText(caption, 0, 0);
+      ctx.restore();
     }
     const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
     const path = `${state.couple.id}/custom-stickers/${Date.now()}.png`;
     const { error: upErr } = await state.supabase.storage.from('chat-photos')
       .upload(path, blob, { contentType: 'image/png' });
     if (upErr) throw upErr;
-    const { error } = await state.supabase.from('custom_stickers').insert({
+    const row = {
       couple_id: state.couple.id, created_by: state.user.id, path,
       label: caption || '自製',
       pack: $('#stickerPack').value.trim() || null,
-    });
+    };
+    let { error } = await state.supabase.from('custom_stickers').insert(row);
+    if (error && /pack/.test(error.message || '')) {
+      // pack 欄 SQL 未 Run 都照存到 sticker，之後加欄先分到組
+      delete row.pack;
+      ({ error } = await state.supabase.from('custom_stickers').insert(row));
+    }
     if (error) throw error;
     $('#stickerEditor').close();
     toast('自製 sticker 加好啦');
