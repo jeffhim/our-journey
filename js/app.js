@@ -391,12 +391,18 @@ async function renderChat() {
     else if (m.kind === 'sticker') inner = stickerSvg(m.sticker_id);
     else if (m.kind === 'photo') {
       const thumb = thumbUrls.get(m.id) || '';
-      inner = `<img class="photo" src="${thumb}" alt="相片" loading="lazy" decoding="async">`;
+      const isVideo = /\.(mov|mp4|m4v|webm)$/i.test(m.photo_original_path || '');
+      if (isVideo && m.photo_original_path && !m.photo_deleted_at) {
+        const vurl = await signedUrl('chat-photos', m.photo_original_path);
+        inner = `<video class="photo" src="${vurl}" poster="${thumb}" controls playsinline preload="metadata"></video>`;
+      } else {
+        inner = `<img class="photo" src="${thumb}" alt="${isVideo ? '影片' : '相片'}" loading="lazy" decoding="async">`;
+      }
       if (!mine && m.photo_original_path && !m.photo_deleted_at) {
         inner += `<button class="btn btn-pink btn-small" data-save-photo="${m.id}" type="button">儲存落我手機</button>
           <span class="meta">儲存後雲端原圖會自動刪除</span>`;
       } else if (m.photo_deleted_at) {
-        inner += '<span class="meta">原圖已儲存並刪除雲端副本</span>';
+        inner += '<span class="meta">已儲存落手機，雲端副本已刪除</span>';
       }
     }
     let heart = '';
@@ -539,6 +545,28 @@ $('#chatPhotoInput').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
+  if (file.type.startsWith('video/')) {
+    if (file.size > 50 * 1024 * 1024) { toast('影片太大（上限 50MB），揀段短啲嘅啦'); return; }
+    toast('上載緊影片…');
+    try {
+      const ext = (file.name.split('.').pop() || 'mov').toLowerCase();
+      const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const originalPath = `${state.couple.id}/${stamp}-original.${ext}`;
+      const thumbPath = `${state.couple.id}/${stamp}-thumb.jpg`;
+      const storage = state.supabase.storage.from('chat-photos');
+      const poster = await videoPoster(file).catch(() => null);
+      let { error } = await storage.upload(originalPath, file, { contentType: file.type });
+      if (error) throw error;
+      if (poster) await storage.upload(thumbPath, poster, { contentType: 'image/jpeg' });
+      await sendMessage(
+        { kind: 'photo', photo_original_path: originalPath, photo_thumb_path: poster ? thumbPath : null },
+        '傳咗一段影片俾你，撳入去儲存啦',
+      );
+    } catch (err) {
+      toast(`影片上載失敗：${err.message}`);
+    }
+    return;
+  }
   toast('上載緊相片…');
   try {
     const [original, thumb] = await Promise.all([resizeImage(file, 2048, 0.88), resizeImage(file, 320, 0.75)]);
@@ -559,13 +587,33 @@ $('#chatPhotoInput').addEventListener('change', async (e) => {
   }
 });
 
+function videoPoster(file) {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    video.muted = true; video.playsInline = true; video.preload = 'metadata';
+    video.src = URL.createObjectURL(file);
+    video.onloadeddata = () => { video.currentTime = Math.min(0.5, video.duration / 2 || 0); };
+    video.onseeked = () => {
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 320 / video.videoWidth);
+      canvas.width = video.videoWidth * scale; canvas.height = video.videoHeight * scale;
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(video.src);
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('poster'))), 'image/jpeg', 0.75);
+    };
+    video.onerror = reject;
+  });
+}
+
 async function savePhotoToPhone(messageId) {
   const m = state.messages.find((x) => x.id === messageId);
   if (!m?.photo_original_path) return;
   try {
     const url = await signedUrl('chat-photos', m.photo_original_path);
     const blob = await (await fetch(url)).blob();
-    const file = new File([blob], `our-journey-${Date.now()}.jpg`, { type: 'image/jpeg' });
+    const ext = (m.photo_original_path.split('.').pop() || 'jpg').toLowerCase();
+    const file = new File([blob], `our-journey-${Date.now()}.${ext}`,
+      { type: blob.type || (ext === 'jpg' ? 'image/jpeg' : `video/${ext === 'mov' ? 'quicktime' : ext}`) });
     if (navigator.canShare?.({ files: [file] })) {
       await navigator.share({ files: [file] }); // iPhone：揀「儲存影像」入相簿
     } else {
@@ -582,7 +630,7 @@ async function savePhotoToPhone(messageId) {
       .eq('id', m.id);
     if (error) throw error;
     state.signedUrls.delete(`chat-photos/${m.photo_original_path}`);
-    toast('儲存好啦，雲端原圖已刪除');
+    toast('儲存好啦，雲端副本已刪除');
     await loadAll();
   } catch (err) {
     if (err.name !== 'AbortError') toast(`儲存失敗：${err.message}`);
@@ -1088,7 +1136,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v51）' : '通知未開啟，撳上面個掣開啟。（v51）';
+    ? '通知已開啟。（v52）' : '通知未開啟，撳上面個掣開啟。（v52）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {

@@ -94,7 +94,7 @@
       <form id="chatForm" class="chat-form">
         <button type="button" id="stickerToggle" class="icon-btn" aria-label="Sticker">☺</button>
         <label class="icon-btn" aria-label="Send 相">▣
-          <input id="chatPhotoInput" type="file" accept="image/*" hidden>
+          <input id="chatPhotoInput" type="file" accept="image/*,video/*" hidden>
         </label>
         <input id="chatInput" type="text" placeholder="打啲嘢俾佢…" autocomplete="off">
         <button type="submit" class="btn btn-primary btn-send">Send</button>
@@ -273,7 +273,7 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=51"></script>
+<script type="module" src="js/app.js?v=52"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
   <div id="stickerStage">
