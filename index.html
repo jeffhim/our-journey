@@ -23,6 +23,19 @@
 <div id="bgBlur" aria-hidden="true"></div>
 <div id="bgLayer" aria-hidden="true"></div>
 <div id="bgOverlay" aria-hidden="true"></div>
+<script>
+try {
+  var ojBg = JSON.parse(localStorage.getItem('oj-bg') || 'null');
+  if (ojBg && ojBg.url) {
+    document.getElementById('bgLayer').style.backgroundImage = 'url("' + ojBg.url + '")';
+    if (ojBg.landscape) {
+      document.getElementById('bgLayer').classList.add('fit-whole');
+      document.getElementById('bgBlur').style.backgroundImage = 'url("' + ojBg.url + '")';
+    }
+    document.getElementById('bgOverlay').style.background = 'rgba(255,255,255,' + ojBg.overlay + ')';
+  }
+} catch (e) {}
+</script>
 
 <!-- 登入畫面 -->
 <section id="authView" class="auth-view" hidden>
@@ -277,7 +290,7 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=58"></script>
+<script type="module" src="js/app.js?v=59"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
   <div id="stickerStage">

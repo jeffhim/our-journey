@@ -324,12 +324,18 @@ async function applyBackground() {
       const landscape = img.naturalWidth > img.naturalHeight;
       layer.classList.toggle('fit-whole', landscape);
       blur.style.backgroundImage = landscape ? `url("${url}")` : '';
+      try {
+        localStorage.setItem('oj-bg', JSON.stringify({
+          url, landscape, overlay: state.couple?.background_overlay ?? 0.55,
+        }));
+      } catch { /* ignore */ }
     };
     img.src = url;
   } else {
     layer.style.backgroundImage = '';
     layer.classList.remove('fit-whole');
     blur.style.backgroundImage = '';
+    try { localStorage.removeItem('oj-bg'); } catch { /* ignore */ }
   }
   const overlay = state.couple?.background_overlay ?? 0.55;
   $('#bgOverlay').style.background = `rgba(255,255,255,${overlay})`;
@@ -418,8 +424,10 @@ async function renderChat() {
   const nearBottom = chatFirstRender
     || list.scrollHeight - list.scrollTop - list.clientHeight < 160;
   chatFirstRender = false;
-  list.innerHTML = parts.join('') || '<p class="empty">未有訊息，send 第一句啦</p>';
-  try { localStorage.setItem('oj-chat-snapshot', list.innerHTML); } catch { /* 太大就唔存 */ }
+  const html = parts.join('') || '<p class="empty">未有訊息，send 第一句啦</p>';
+  // 內容冇變就唔好重畫，避免啲相閃一閃重新載入。
+  if (list.innerHTML !== html) list.innerHTML = html;
+  try { localStorage.setItem('oj-chat-snapshot', html); } catch { /* 太大就唔存 */ }
   $$('[data-save-photo]').forEach((btn) => btn.addEventListener('click', () => savePhotoToPhone(btn.dataset.savePhoto)));
   if (nearBottom) scrollChatToBottom();
 }
@@ -1167,7 +1175,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v58）' : '通知未開啟，撳上面個掣開啟。（v58）';
+    ? '通知已開啟。（v59）' : '通知未開啟，撳上面個掣開啟。（v59）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
