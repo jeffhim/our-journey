@@ -893,14 +893,19 @@ async function confirmChore(id, ok) {
     : { status: 'open', completed_by: null, completed_at: null };
   const { error } = await state.supabase.from('chores').update(patch).eq('id', id);
   if (error) { toast(error.message); return; }
-  if (ok && chore.repeat && chore.due_at) {
-    const next = new Date(chore.due_at);
-    if (chore.repeat === 'daily') next.setDate(next.getDate() + 1);
-    if (chore.repeat === 'weekly') next.setDate(next.getDate() + 7);
-    if (chore.repeat === 'monthly') next.setMonth(next.getMonth() + 1);
+  if (ok && chore.repeat) {
+    // 限期係選填：有期限就順延期限，冇期限就照開下一輪（唔加期限），重複唔會斷。
+    let dueAt = null;
+    if (chore.due_at) {
+      const next = new Date(chore.due_at);
+      if (chore.repeat === 'daily') next.setDate(next.getDate() + 1);
+      if (chore.repeat === 'weekly') next.setDate(next.getDate() + 7);
+      if (chore.repeat === 'monthly') next.setMonth(next.getMonth() + 1);
+      dueAt = next.toISOString();
+    }
     await state.supabase.from('chores').insert({
       couple_id: state.couple.id, title: chore.title, points: chore.points,
-      due_at: next.toISOString(), repeat: chore.repeat,
+      due_at: dueAt, repeat: chore.repeat,
       status: 'open', created_by: chore.created_by,
     });
   }
@@ -988,10 +993,15 @@ $('#exportBtn').addEventListener('click', async () => {
     };
     const [messages, events, chores, rewards, redemptions] = await Promise.all(
       ['messages', 'events', 'chores', 'rewards', 'redemptions'].map(fetchAll));
+    // 找數同自製 sticker 係後加嘅表：有就一齊備份，未加表就跳過，唔好令成個匯出失敗。
+    const fetchOptional = async (table) => { try { return await fetchAll(table); } catch { return []; } };
+    const [payments, customStickers] = await Promise.all(
+      ['payments', 'custom_stickers'].map(fetchOptional));
     const backup = {
       app: 'Our Journey', exported_at: new Date().toISOString(),
       profiles: state.profiles.map(({ id, username, slot }) => ({ id, username, slot })),
-      messages, events, chores, rewards, redemptions,
+      messages, events, chores, rewards, redemptions, payments,
+      custom_stickers: customStickers,
     };
     const name = `our-journey-backup-${new Date().toISOString().slice(0, 10)}.txt`;
     const file = new File([JSON.stringify(backup, null, 2)], name, { type: 'text/plain' });
@@ -1065,7 +1075,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v48）' : '通知未開啟，撳上面個掣開啟。（v48）';
+    ? '通知已開啟。（v49）' : '通知未開啟，撳上面個掣開啟。（v49）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
