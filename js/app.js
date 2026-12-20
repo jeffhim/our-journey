@@ -340,8 +340,11 @@ async function renderHome() {
     <span class="chip static">結婚 ${wed.years} 週年 · ${wed.days === 0 ? '就係今日' : `仲有 ${wed.days} 日`}</span>`;
   $('#pointsNameA').textContent = a?.username || '小謙';
   $('#pointsNameB').textContent = b?.username || '小亂';
-  $('#pointsA').textContent = a ? computePoints(a.id, state.chores, state.redemptions) : 0;
-  $('#pointsB').textContent = b ? computePoints(b.id, state.chores, state.redemptions) : 0;
+  const earnedHome = (id) => state.chores
+    .filter((c) => c.status === 'confirmed' && c.completed_by === id)
+    .reduce((sum, c) => sum + c.points, 0);
+  $('#pointsA').textContent = a ? earnedHome(a.id) : 0;
+  $('#pointsB').textContent = b ? earnedHome(b.id) : 0;
 
   const now = new Date();
   const upcoming = expandEvents(state.events, now, new Date(now.getTime() + 60 * 86400000))
@@ -749,21 +752,16 @@ function renderChores() {
   const earned = (id) => state.chores
     .filter((c) => c.status === 'confirmed' && c.completed_by === id)
     .reduce((sum, c) => sum + c.points, 0);
-  const spent = (id) => state.redemptions
-    .filter((r) => r.redeemed_by === id)
-    .reduce((sum, r) => sum + r.cost, 0);
   const paidBy = (id) => state.payments
     .filter((p) => p.from_user === id && p.status === 'confirmed')
     .reduce((sum, p) => sum + Number(p.amount), 0);
   const meEarned = earned(state.user.id), partnerEarned = earned(state.partner.id);
-  const meBalance = meEarned;
-  const partnerBalance = partnerEarned;
   // 淨額：正數 = 對方欠我；找數會扣減。
-  const net = (meBalance - partnerBalance) - (paidBy(state.partner.id) - paidBy(state.user.id));
+  const net = (meEarned - partnerEarned) - (paidBy(state.partner.id) - paidBy(state.user.id));
   $('#moneySummary').innerHTML = `
     <div class="points-row">
-      <div><strong>${escapeHtml(state.me.username)}</strong><br>賺到 HK$${meEarned}<br>結餘 HK$${meBalance}</div>
-      <div><strong>${escapeHtml(state.partner.username)}</strong><br>賺到 HK$${partnerEarned}<br>結餘 HK$${partnerBalance}</div>
+      <div><strong>${escapeHtml(state.me.username)}</strong><br>賺到 HK$${meEarned}<br>已找數 HK$${paidBy(state.user.id)}</div>
+      <div><strong>${escapeHtml(state.partner.username)}</strong><br>賺到 HK$${partnerEarned}<br>已找數 HK$${paidBy(state.partner.id)}</div>
     </div>
     <p class="hint">${net === 0 ? '而家冇人欠邊個，數目清晒 ✅'
       : net > 0 ? `${escapeHtml(state.partner.username)} 仲欠你 HK$${net}（未找數）`
@@ -1067,7 +1065,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v46）' : '通知未開啟，撳上面個掣開啟。（v46）';
+    ? '通知已開啟。（v47）' : '通知未開啟，撳上面個掣開啟。（v47）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
