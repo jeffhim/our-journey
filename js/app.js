@@ -547,7 +547,7 @@ $('#chatPhotoInput').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  if (file.type.startsWith('video/')) {
+  if (file.type.startsWith('video/') || /\.(mov|mp4|m4v|webm)$/i.test(file.name)) {
     if (file.size > 50 * 1024 * 1024) { toast('影片太大（上限 50MB），揀段短啲嘅啦'); return; }
     toast('上載緊影片…');
     try {
@@ -556,8 +556,11 @@ $('#chatPhotoInput').addEventListener('change', async (e) => {
       const originalPath = `${state.couple.id}/${stamp}-original.${ext}`;
       const thumbPath = `${state.couple.id}/${stamp}-thumb.jpg`;
       const storage = state.supabase.storage.from('chat-photos');
-      const poster = await videoPoster(file).catch(() => null);
-      let { error } = await storage.upload(originalPath, file, { contentType: file.type });
+      const poster = await Promise.race([
+        videoPoster(file).catch(() => null),
+        new Promise((r) => setTimeout(() => r(null), 8000)),
+      ]);
+      let { error } = await storage.upload(originalPath, file, { contentType: file.type || 'video/quicktime' });
       if (error) throw error;
       if (poster) await storage.upload(thumbPath, poster, { contentType: 'image/jpeg' });
       await sendMessage(
@@ -1164,7 +1167,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v56）' : '通知未開啟，撳上面個掣開啟。（v56）';
+    ? '通知已開啟。（v57）' : '通知未開啟，撳上面個掣開啟。（v57）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
