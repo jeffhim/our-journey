@@ -74,6 +74,10 @@ async function loadOlderMessages() {
   } catch { /* 下次捲到頂再試 */ } finally { loadingOlder = false; }
 }
 let chatFirstRender = true;
+// 記住上次畫出嚟嘅 HTML 字串嚟比較，唔好同 list.innerHTML 比：
+// 瀏覽器序列化 SVG sticker 嗰陣寫法會唔同，永遠唔相等，
+// 結果每次更新都成版重畫、啲相閃一閃重新載入。
+let lastChatHtml = null;
 function scrollChatToBottom() {
   const list = $('#chatList');
   if (!list) return;
@@ -316,6 +320,14 @@ async function applyBackground() {
   const blur = $('#bgBlur');
   if (state.couple?.background_path) {
     const url = await signedUrl('backgrounds', state.couple.background_path);
+    // 背景冇變就唔好再 set 過，避免每 10 秒更新嗰陣背景閃一閃。
+    if (layer.dataset.bgUrl === url) {
+      const overlay0 = state.couple?.background_overlay ?? 0.55;
+      $('#bgOverlay').style.background = `rgba(255,255,255,${overlay0})`;
+      $('#backgroundOverlay').value = Math.round(overlay0 * 100);
+      return;
+    }
+    layer.dataset.bgUrl = url;
     layer.style.backgroundImage = `url("${url}")`;
     // 打橫嘅相：成幅縮細放入打直畫面，唔裁走兩邊；
     // 上下空位用同一張相嘅模糊版填滿。打直相照舊鋪滿全屏。
@@ -333,6 +345,7 @@ async function applyBackground() {
     img.src = url;
   } else {
     layer.style.backgroundImage = '';
+    delete layer.dataset.bgUrl;
     layer.classList.remove('fit-whole');
     blur.style.backgroundImage = '';
     try { localStorage.removeItem('oj-bg'); } catch { /* ignore */ }
@@ -426,9 +439,14 @@ async function renderChat() {
   chatFirstRender = false;
   const html = parts.join('') || '<p class="empty">未有訊息，send 第一句啦</p>';
   // 內容冇變就唔好重畫，避免啲相閃一閃重新載入。
-  if (list.innerHTML !== html) list.innerHTML = html;
+  if (lastChatHtml !== html) { list.innerHTML = html; lastChatHtml = html; }
   try { localStorage.setItem('oj-chat-snapshot', html); } catch { /* 太大就唔存 */ }
-  $$('[data-save-photo]').forEach((btn) => btn.addEventListener('click', () => savePhotoToPhone(btn.dataset.savePhoto)));
+  // 冇重畫嗰陣按鈕仲係舊嗰啲，唔好重複加 listener，唔係撳一次會觸發好多次。
+  $$('[data-save-photo]').forEach((btn) => {
+    if (btn.dataset.wired) return;
+    btn.dataset.wired = '1';
+    btn.addEventListener('click', () => savePhotoToPhone(btn.dataset.savePhoto));
+  });
   if (nearBottom) scrollChatToBottom();
 }
 
@@ -1175,7 +1193,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v59）' : '通知未開啟，撳上面個掣開啟。（v59）';
+    ? '通知已開啟。（v60）' : '通知未開啟，撳上面個掣開啟。（v60）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -1595,6 +1613,6 @@ if ('serviceWorker' in navigator) {
 signedCacheLoad();
 try {
   const snap = localStorage.getItem('oj-chat-snapshot');
-  if (snap) { $('#chatList').innerHTML = snap; scrollChatToBottom(); }
+  if (snap) { $('#chatList').innerHTML = snap; lastChatHtml = snap; scrollChatToBottom(); }
 } catch { /* ignore */ }
 boot();
