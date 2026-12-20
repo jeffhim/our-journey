@@ -981,7 +981,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v32）' : '通知未開啟，撳上面個掣開啟。（v32）';
+    ? '通知已開啟。（v33）' : '通知未開啟，撳上面個掣開啟。（v33）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -1165,7 +1165,7 @@ function preloadBgRemoval() {
   if (!bgRemovalModule) {
     bgRemovalModule = import(
       'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm')
-      .then(async (m) => { await m.preload({ model: 'small' }); return m; })
+      .then(async (m) => { try { await m.preload({ model: 'medium' }); } catch { /* 預載失敗唔緊要 */ } return m; })
       .catch(() => null);
   }
   return bgRemovalModule;
@@ -1188,11 +1188,14 @@ $('#stickerBgBtn').addEventListener('click', async () => {
   const status = $('#stickerEditorStatus');
   status.textContent = '去背景中…第一次用要下載模型，可能要等一陣。';
   try {
-    const mod = await preloadBgRemoval();
-    if (!mod) throw new Error('模型載入失敗');
-    const small = await resizeImage(stickerFile, 512, 0.9);
-    const blob = await mod.removeBackground(small, {
-      model: 'small',
+    let mod = await preloadBgRemoval();
+    if (!mod) {
+      bgRemovalModule = null;
+      mod = await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm');
+    }
+    const input = await resizeImage(stickerFile, 1024, 0.92);
+    const blob = await mod.removeBackground(input, {
+      model: 'medium',
       progress: (key, current, total) => {
         if (total) status.textContent = `去背景中…${Math.round(current / total * 100)}%`;
       },
@@ -1210,22 +1213,44 @@ $('#stickerDrawBtn').addEventListener('click', () => {
   $('#stickerEditorStatus').textContent = stickerDrawMode ? '畫畫模式：用手指喺圖上面畫。' : '';
 });
 
+let drawLast = null;
+let drawEraser = false;
+$('#drawEraserBtn').addEventListener('click', () => {
+  drawEraser = !drawEraser;
+  $('#drawEraserBtn').textContent = drawEraser ? '用返筆' : '擦膠';
+});
+function canvasPos(e) {
+  const rect = e.target.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left) * 512 / rect.width,
+    y: (e.clientY - rect.top) * 512 / rect.height,
+  };
+}
 $('#stickerCanvas').addEventListener('pointerdown', (e) => {
   if (!stickerDrawMode) return;
   stickerDrawing = true;
+  drawLast = canvasPos(e);
   e.target.setPointerCapture(e.pointerId);
 });
 $('#stickerCanvas').addEventListener('pointermove', (e) => {
   if (!stickerDrawMode || !stickerDrawing) return;
-  const rect = e.target.getBoundingClientRect();
+  const pos = canvasPos(e);
   const ctx = e.target.getContext('2d');
-  ctx.fillStyle = '#f06ba8';
+  ctx.strokeStyle = $('#drawColor').value;
+  ctx.lineWidth = Number($('#drawSize').value);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.globalCompositeOperation = drawEraser ? 'destination-out' : 'source-over';
   ctx.beginPath();
-  ctx.arc((e.clientX - rect.left) * 512 / rect.width,
-    (e.clientY - rect.top) * 512 / rect.height, 7, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.moveTo(drawLast.x, drawLast.y);
+  ctx.lineTo(pos.x, pos.y);
+  ctx.stroke();
+  ctx.globalCompositeOperation = 'source-over';
+  drawLast = pos;
 });
-$('#stickerCanvas').addEventListener('pointerup', () => { stickerDrawing = false; });
+$('#stickerCanvas').addEventListener('pointerup', () => {
+  stickerDrawing = false; drawLast = null;
+});
 
 $('#stickerCancelBtn').addEventListener('click', () => $('#stickerEditor').close());
 
