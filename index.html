@@ -159,7 +159,11 @@
               <option value="daily">每日</option>
               <option value="weekly">每星期</option>
               <option value="monthly">每月</option>
+              <option value="custom">自訂（每幾多日一次）</option>
             </select>
+          </label>
+          <label id="choreRepeatDaysWrap" hidden>每幾多日一次
+            <input id="choreRepeatDays" type="number" min="1" max="365" value="3">
           </label>
           <button class="btn btn-primary" type="submit">發佈任務（等對方確認合理）</button>
         </form>
@@ -273,7 +277,7 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=55"></script>
+<script type="module" src="js/app.js?v=56"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
   <div id="stickerStage">

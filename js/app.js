@@ -854,7 +854,7 @@ function renderChores() {
 
   $('#choreProposedList').innerHTML = proposed.length ? proposed.map((c) => `<li class="pink">
       <strong>${escapeHtml(c.title)}</strong> · HK$${c.points}
-      <div class="meta">${escapeHtml(nameOf(c.created_by))} 發佈 ${c.due_at ? ` · 限期 ${formatDateTimeHK(c.due_at)}` : ''}${c.repeat ? ` · ${{ daily: '每日重複', weekly: '每星期重複', monthly: '每月重複' }[c.repeat] || ''}` : ''}</div>
+      <div class="meta">${escapeHtml(nameOf(c.created_by))} 發佈 ${c.due_at ? ` · 限期 ${formatDateTimeHK(c.due_at)}` : ''}${c.repeat ? ` · ${repeatLabel(c.repeat)}` : ''}</div>
       ${c.created_by === state.user.id
         ? `<div class="meta">等對方確認呢個任務合理</div>
            <div class="item-actions"><button class="btn btn-danger btn-small" data-delete-proposal="${c.id}" type="button">刪除任務</button></div>`
@@ -942,13 +942,25 @@ $('#choreForm').addEventListener('submit', async (e) => {
     couple_id: state.couple.id, title,
     points: Number($('#chorePoints').value),
     due_at: due ? new Date(due).toISOString() : null,
-    repeat: $('#choreRepeat').value || null,
+    repeat: $('#choreRepeat').value === 'custom'
+      ? `every:${Math.max(1, Math.min(365, Number($('#choreRepeatDays').value) || 1))}`
+      : ($('#choreRepeat').value || null),
     status: 'proposed', created_by: state.user.id,
   });
   if (error) { toast(`發佈失敗：${error.message}`); return; }
-  e.target.reset(); $('#chorePoints').value = 20;
+  e.target.reset(); $('#chorePoints').value = 20; $('#choreRepeatDaysWrap').hidden = true;
   notifyPartner('新任務等確認', `${state.me.username} 發佈「${title}」，等你確認合唔合理`);
   await loadAll();
+});
+
+function repeatLabel(repeat) {
+  const m = /^every:(\d+)$/.exec(repeat || '');
+  if (m) return `每 ${m[1]} 日重複`;
+  return { daily: '每日重複', weekly: '每星期重複', monthly: '每月重複' }[repeat] || '';
+}
+
+$('#choreRepeat').addEventListener('change', (e) => {
+  $('#choreRepeatDaysWrap').hidden = e.target.value !== 'custom';
 });
 
 async function completeChore(id) {
@@ -976,6 +988,8 @@ async function confirmChore(id, ok) {
       if (chore.repeat === 'daily') next.setDate(next.getDate() + 1);
       if (chore.repeat === 'weekly') next.setDate(next.getDate() + 7);
       if (chore.repeat === 'monthly') next.setMonth(next.getMonth() + 1);
+      const every = /^every:(\d+)$/.exec(chore.repeat);
+      if (every) next.setDate(next.getDate() + Number(every[1]));
       dueAt = next.toISOString();
     }
     await state.supabase.from('chores').insert({
@@ -1150,7 +1164,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v55）' : '通知未開啟，撳上面個掣開啟。（v55）';
+    ? '通知已開啟。（v56）' : '通知未開啟，撳上面個掣開啟。（v56）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
