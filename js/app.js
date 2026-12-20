@@ -981,7 +981,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v34）' : '通知未開啟，撳上面個掣開啟。（v34）';
+    ? '通知已開啟。（v35）' : '通知未開啟，撳上面個掣開啟。（v35）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -1029,7 +1029,7 @@ async function enterApp(session) {
       $('#appView').hidden = false; document.querySelector('.tab-bar').hidden = false;
       await loadAll();
       subscribeRealtime();
-      switchTab(new URLSearchParams(location.search).get('tab') === 'chat' ? 'chat' : 'home');
+      switchTab('chat');
       return;
     }
   } catch { /* 用返正常流程 */ }
@@ -1048,7 +1048,7 @@ async function enterApp(session) {
   $('#appView').hidden = false; document.querySelector('.tab-bar').hidden=false;
   await loadAll();
   subscribeRealtime();
-  switchTab(new URLSearchParams(location.search).get('tab') === 'chat' ? 'chat' : 'home');
+  switchTab('chat');
 }
 
 function wireAuth() {
