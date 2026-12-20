@@ -395,6 +395,7 @@ async function renderChat() {
   }
   const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 160;
   list.innerHTML = parts.join('') || '<p class="empty">未有訊息，send 第一句啦</p>';
+  try { localStorage.setItem('oj-chat-snapshot', list.innerHTML); } catch { /* 太大就唔存 */ }
   $$('[data-save-photo]').forEach((btn) => btn.addEventListener('click', () => savePhotoToPhone(btn.dataset.savePhoto)));
   if (nearBottom) scrollChatToBottom();
 }
@@ -1119,7 +1120,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v40）' : '通知未開啟，撳上面個掣開啟。（v40）';
+    ? '通知已開啟。（v41）' : '通知未開啟，撳上面個掣開啟。（v41）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
