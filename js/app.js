@@ -1067,7 +1067,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v45）' : '通知未開啟，撳上面個掣開啟。（v45）';
+    ? '通知已開啟。（v46）' : '通知未開啟，撳上面個掣開啟。（v46）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
