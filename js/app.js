@@ -752,7 +752,7 @@ function renderChores() {
     .filter((r) => r.redeemed_by === id)
     .reduce((sum, r) => sum + r.cost, 0);
   const paidBy = (id) => state.payments
-    .filter((p) => p.from_user === id)
+    .filter((p) => p.from_user === id && p.status === 'confirmed')
     .reduce((sum, p) => sum + Number(p.amount), 0);
   const meEarned = earned(state.user.id), partnerEarned = earned(state.partner.id);
   const meBalance = meEarned - spent(state.user.id);
@@ -768,9 +768,12 @@ function renderChores() {
       : net > 0 ? `${escapeHtml(state.partner.username)} 仲欠你 HK$${net}（未找數）`
       : `你仲欠 ${escapeHtml(state.partner.username)} HK$${-net}（未找數）`}</p>`;
   $('#paymentList').innerHTML = state.payments.length
-    ? state.payments.slice(0, 20).map((p) => `<li>
+    ? state.payments.slice(0, 20).map((p) => `<li class="${p.status === 'pending' ? 'pink' : ''}">
         ${escapeHtml(nameOf(p.from_user))} 過咗 HK$${p.amount} 俾 ${escapeHtml(nameOf(p.to_user))}
-        <div class="meta">${formatDateHK(new Date(p.created_at))}${p.note ? ` · ${escapeHtml(p.note)}` : ''}</div>
+        <div class="meta">${formatDateHK(new Date(p.created_at))}${p.note ? ` · ${escapeHtml(p.note)}` : ''}
+        · ${p.status === 'confirmed' ? '對方已確認收到 ✅' : '等對方確認收到，未入賬'}</div>
+        ${p.status === 'pending' && p.to_user === state.user.id
+          ? `<div class="item-actions"><button class="btn btn-primary btn-small" data-confirm-payment="${p.id}" type="button">我收到錢啦，確認</button></div>` : ''}
       </li>`).join('')
     : '<li class="empty">未有找數記錄</li>';
   const open = state.chores.filter((c) => c.status === 'open');
@@ -837,6 +840,14 @@ function renderChores() {
     }).join('')
     : '<li class="empty">未有兌換記錄</li>';
 
+  $$('[data-confirm-payment]').forEach((b) => b.addEventListener('click', async () => {
+    const { error } = await state.supabase.from('payments')
+      .update({ status: 'confirmed', confirmed_at: new Date().toISOString() })
+      .eq('id', b.dataset.confirmPayment);
+    if (error) { toast(error.message); return; }
+    notifyPartner('找數確認', `${state.me.username} 確認收到錢，條數更新咗`);
+    await loadAll();
+  }));
   $$('[data-complete-chore]').forEach((b) => b.addEventListener('click', () => completeChore(b.dataset.completeChore)));
   $$('[data-confirm-chore]').forEach((b) => b.addEventListener('click', () => confirmChore(b.dataset.confirmChore, true)));
   $$('[data-reject-chore]').forEach((b) => b.addEventListener('click', () => confirmChore(b.dataset.rejectChore, false)));
@@ -872,7 +883,7 @@ $('#paymentForm').addEventListener('submit', async (e) => {
   });
   if (error) { toast(`記錄唔到：${error.message}`); return; }
   e.target.reset();
-  notifyPartner('找數記錄', `${state.me.username} 過咗錢俾你`);
+  notifyPartner('找數等確認', `${state.me.username} 話過咗錢俾你，等你確認收到`);
   await loadAll();
 });
 
@@ -1108,7 +1119,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v38）' : '通知未開啟，撳上面個掣開啟。（v38）';
+    ? '通知已開啟。（v39）' : '通知未開啟，撳上面個掣開啟。（v39）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
