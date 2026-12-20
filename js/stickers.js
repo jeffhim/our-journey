@@ -1,8 +1,8 @@
 // 小奶奶 sticker：跟 Muse avatar 嘅顏色同特徵
 // 淺金棕短毛、面中央闊白紋、頭頂白毛延伸成一條連續皺眉白線、
 // 頸膊一圈白毛、粉紅鼻、淺棕帶粉紅腳掌。
-const FUR = '#d9a05b';       // 淺金棕（avatar 主色）
-const FUR_DARK = '#c68b45';  // 耳仔 / 陰影
+const FUR = '#c99767';       // 淺金棕（avatar 主色）
+const FUR_DARK = '#a97a4e';  // 耳仔 / 陰影
 const WHITE = '#fffaf2';
 const PINK = '#f2a7bb';      // 鼻 / 腳掌
 const INK = '#4a3421';
@@ -20,7 +20,10 @@ function face({ eyes, mouth, extra = '', blush = true }) {
   <path d="M48 30 Q60 24 72 30 L70 78 Q60 88 50 78 Z" fill="${WHITE}"/>
   <!-- 頭頂一條連續皺眉白線 -->
   <path d="M34 40 Q60 30 86 40 Q60 36 34 40 Z" fill="${WHITE}"/>
-  <path d="M36 42 Q60 33 84 42" stroke="${WHITE}" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <path d="M32 44 Q60 32 88 44" stroke="${WHITE}" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <g stroke="#e8dcc8" stroke-width="1.6" stroke-linecap="round" opacity=".9">
+    <path d="M40 70 L22 66M40 76 L24 78M80 70 L98 66M80 76 L96 78"/>
+  </g>
   ${blush ? `<ellipse cx="30" cy="74" rx="8" ry="5" fill="${PINK}" opacity=".55"/>
   <ellipse cx="90" cy="74" rx="8" ry="5" fill="${PINK}" opacity=".55"/>` : ''}
   ${eyes}

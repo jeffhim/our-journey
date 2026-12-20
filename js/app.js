@@ -320,6 +320,10 @@ async function renderChat() {
     const time = new Date(m.created_at).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' });
     let inner = '';
     if (m.kind === 'text') inner = escapeHtml(m.body);
+    else if (m.kind === 'sticker' && m.sticker_id?.startsWith('custom:')) {
+      const url = await signedUrl('chat-photos', m.sticker_id.slice(7));
+      inner = `<img class="custom-sticker" src="${url}" alt="自製 sticker">`;
+    }
     else if (m.kind === 'sticker') inner = stickerSvg(m.sticker_id);
     else if (m.kind === 'photo') {
       const thumb = thumbUrls.get(m.id) || '';
@@ -384,17 +388,51 @@ $('#chatForm').addEventListener('submit', async (e) => {
   await sendMessage({ kind: 'text', body }, body.slice(0, 80));
 });
 
-$('#stickerToggle').addEventListener('click', () => {
+$('#stickerToggle').addEventListener('click', async () => {
   const panel = $('#stickerPanel');
   panel.hidden = !panel.hidden;
+  if (!panel.hidden) await renderStickerPanel();
 });
-$('#stickerPanel').innerHTML = STICKERS.map((s) =>
-  `<button type="button" data-sticker="${s.id}">${stickerSvg(s.id)}<small>${s.label}</small></button>`).join('');
-$$('[data-sticker]').forEach((btn) => btn.addEventListener('click', async () => {
-  $('#stickerPanel').hidden = true;
-  const label = STICKERS.find((s) => s.id === btn.dataset.sticker)?.label || 'sticker';
-  await sendMessage({ kind: 'sticker', sticker_id: btn.dataset.sticker }, `傳咗「${label}」sticker`);
-}));
+async function renderStickerPanel() {
+  let custom = [];
+  try {
+    const { data } = await state.supabase.from('custom_stickers').select('*')
+      .eq('couple_id', state.couple.id).order('created_at');
+    custom = data || [];
+  } catch { /* 未加 custom_stickers 表就淨係顯示內置 */ }
+  const customBtns = await Promise.all(custom.map(async (c) => {
+    const url = await signedUrl('chat-photos', c.path);
+    return `<button type="button" data-sticker="custom:${c.path}"><img class="custom-sticker" src="${url}" alt=""><small>${escapeHtml(c.label || '自製')}</small></button>`;
+  }));
+  $('#stickerPanel').innerHTML =
+    STICKERS.map((s) =>
+      `<button type="button" data-sticker="${s.id}">${stickerSvg(s.id)}<small>${s.label}</small></button>`).join('')
+    + customBtns.join('')
+    + `<label class="sticker-add">＋<small>自製 sticker</small><input id="customStickerInput" type="file" accept="image/*" hidden></label>`;
+  $$('[data-sticker]').forEach((btn) => btn.addEventListener('click', async () => {
+    $('#stickerPanel').hidden = true;
+    const id = btn.dataset.sticker;
+    const label = STICKERS.find((s) => s.id === id)?.label || '自製';
+    await sendMessage({ kind: 'sticker', sticker_id: id }, `傳咗「${label}」sticker`);
+  }));
+  $('#customStickerInput').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const blob = await resizeImage(file, 512, 0.9);
+      const path = `${state.couple.id}/custom-stickers/${Date.now()}.jpg`;
+      const { error: upErr } = await state.supabase.storage.from('chat-photos')
+        .upload(path, blob, { contentType: 'image/jpeg' });
+      if (upErr) throw upErr;
+      const { error } = await state.supabase.from('custom_stickers').insert({
+        couple_id: state.couple.id, created_by: state.user.id, path, label: '自製',
+      });
+      if (error) throw error;
+      toast('自製 sticker 加好啦');
+      await renderStickerPanel();
+    } catch (err) { toast(`加唔到 sticker：${err.message}`); }
+  });
+}
 
 $('#chatPhotoInput').addEventListener('change', async (e) => {
   const file = e.target.files[0];
@@ -875,7 +913,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v23）' : '通知未開啟，撳上面個掣開啟。（v23）';
+    ? '通知已開啟。（v24）' : '通知未開啟，撳上面個掣開啟。（v24）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -923,7 +961,7 @@ async function enterApp(session) {
       $('#appView').hidden = false; document.querySelector('.tab-bar').hidden = false;
       await loadAll();
       subscribeRealtime();
-      switchTab('home');
+      switchTab(new URLSearchParams(location.search).get('tab') === 'chat' ? 'chat' : 'home');
       return;
     }
   } catch { /* 用返正常流程 */ }
@@ -942,7 +980,7 @@ async function enterApp(session) {
   $('#appView').hidden = false; document.querySelector('.tab-bar').hidden=false;
   await loadAll();
   subscribeRealtime();
-  switchTab('home');
+  switchTab(new URLSearchParams(location.search).get('tab') === 'chat' ? 'chat' : 'home');
 }
 
 function wireAuth() {
@@ -1040,4 +1078,9 @@ async function boot() {
   }
 }
 
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data?.type === 'open-chat' && state.user) switchTab('chat');
+  });
+}
 boot();
