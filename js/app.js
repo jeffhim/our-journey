@@ -981,7 +981,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v29）' : '通知未開啟，撳上面個掣開啟。（v29）';
+    ? '通知已開啟。（v30）' : '通知未開啟，撳上面個掣開啟。（v30）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -1232,19 +1232,38 @@ $('#captionSmaller').addEventListener('click', () => {
 });
 (() => {
   const overlay = $('#stickerCaptionOverlay');
-  let drag = null;
+  const pointers = new Map();
+  let pinchStart = null;
   overlay.addEventListener('pointerdown', (e) => {
-    drag = { id: e.pointerId };
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     overlay.setPointerCapture(e.pointerId);
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinchStart = { dist: Math.hypot(a.x - b.x, a.y - b.y), size: captionState.size };
+    }
   });
   overlay.addEventListener('pointermove', (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2 && pinchStart) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      captionState.size = Math.min(140, Math.max(16,
+        pinchStart.size * dist / pinchStart.dist));
+      syncCaptionOverlay();
+      return;
+    }
     const rect = $('#stickerStage').getBoundingClientRect();
     captionState.x = Math.min(0.95, Math.max(0.05, (e.clientX - rect.left) / rect.width));
     captionState.y = Math.min(0.95, Math.max(0.05, (e.clientY - rect.top) / rect.height));
     syncCaptionOverlay();
   });
-  overlay.addEventListener('pointerup', () => { drag = null; });
+  const release = (e) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinchStart = null;
+  };
+  overlay.addEventListener('pointerup', release);
+  overlay.addEventListener('pointercancel', release);
 })();
 
 $('#stickerSaveBtn').addEventListener('click', async () => {
