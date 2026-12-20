@@ -210,10 +210,23 @@ async function renderHeader() {
 
 async function applyBackground() {
   const layer = $('#bgLayer');
+  const blur = $('#bgBlur');
   if (state.couple?.background_path) {
-    layer.style.backgroundImage = `url("${await signedUrl('backgrounds', state.couple.background_path)}")`;
+    const url = await signedUrl('backgrounds', state.couple.background_path);
+    layer.style.backgroundImage = `url("${url}")`;
+    // 打橫嘅相：成幅縮細放入打直畫面，唔裁走兩邊；
+    // 上下空位用同一張相嘅模糊版填滿。打直相照舊鋪滿全屏。
+    const img = new Image();
+    img.onload = () => {
+      const landscape = img.naturalWidth > img.naturalHeight;
+      layer.classList.toggle('fit-whole', landscape);
+      blur.style.backgroundImage = landscape ? `url("${url}")` : '';
+    };
+    img.src = url;
   } else {
     layer.style.backgroundImage = '';
+    layer.classList.remove('fit-whole');
+    blur.style.backgroundImage = '';
   }
   const overlay = state.couple?.background_overlay ?? 0.55;
   $('#bgOverlay').style.background = `rgba(255,255,255,${overlay})`;
@@ -726,7 +739,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v15）' : '通知未開啟，撳上面個掣開啟。（v15）';
+    ? '通知已開啟。（v16）' : '通知未開啟，撳上面個掣開啟。（v16）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {

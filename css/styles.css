@@ -11,7 +11,9 @@ body{
   font-family:"Huninn","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
   min-height:100dvh;
 }
-#bgLayer{position:fixed; inset:0; background-size:cover; background-position:center; z-index:-2}
+#bgBlur{position:fixed; inset:-40px; background-size:cover; background-position:center; filter:blur(28px) saturate(1.15); z-index:-3}
+#bgLayer{position:fixed; inset:0; background-size:cover; background-position:center; background-repeat:no-repeat; z-index:-2}
+#bgLayer.fit-whole{background-size:contain}
 #bgOverlay{position:fixed; inset:0; background:rgba(255,255,255,.55); z-index:-1}
 button,input,select,textarea{font:inherit; color:inherit}
 h1{margin:0; font-size:1.6rem; letter-spacing:.02em}
