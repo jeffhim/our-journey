@@ -705,8 +705,12 @@ function renderCalendar() {
   $$('[data-edit-event]').forEach((btn) => btn.addEventListener('click', () => openEventDialog(btn.dataset.editEvent)));
   $$('[data-del-event]').forEach((btn) => btn.addEventListener('click', async () => {
     if (!confirm('刪除呢個活動？')) return;
+    const ev = state.events.find((e) => e.id === btn.dataset.delEvent);
     const { error } = await state.supabase.from('events').delete().eq('id', btn.dataset.delEvent);
     if (error) { toast(`刪唔到：${error.message}`); return; }
+    if (ev && (!ev.owner_id || ev.owner_id === state.partner.id)) {
+      notifyPartner('日曆更新', `${state.me.username} 刪咗活動「${ev.title}」`);
+    }
     toast('活動已刪除');
     await loadAll();
   }));
@@ -797,16 +801,23 @@ $('#eventForm').addEventListener('submit', async (e) => {
     : await sb.from('events').insert({ ...payload, created_by: state.user.id });
   if (error) { toast(`儲存失敗：${error.message}`); return; }
   $('#eventDialog').close();
-  notifyPartner('日曆更新', `${state.me.username} ${state.editingEventId ? '改咗' : '加咗'}活動「${payload.title}」`);
+  // 一齊或者對方嘅活動先通知對方；自己嘅單人活動唔使。
+  if (!payload.owner_id || payload.owner_id === state.partner.id) {
+    notifyPartner('日曆更新', `${state.me.username} ${state.editingEventId ? '改咗' : '加咗'}活動「${payload.title}」`);
+  }
   toast('活動儲存好啦');
   await loadAll();
 });
 
 $('#eventDelete').addEventListener('click', async () => {
   if (!state.editingEventId || !confirm('真係刪除呢個活動？')) return;
+  const ev = state.events.find((e) => e.id === state.editingEventId);
   const { error } = await state.supabase.from('events').delete().eq('id', state.editingEventId);
   if (error) { toast(`刪除失敗：${error.message}`); return; }
   $('#eventDialog').close();
+  if (ev && (!ev.owner_id || ev.owner_id === state.partner.id)) {
+    notifyPartner('日曆更新', `${state.me.username} 刪咗活動「${ev.title}」`);
+  }
   await loadAll();
 });
 
@@ -1146,7 +1157,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v53）' : '通知未開啟，撳上面個掣開啟。（v53）';
+    ? '通知已開啟。（v54）' : '通知未開啟，撳上面個掣開啟。（v54）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
