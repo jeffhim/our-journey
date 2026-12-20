@@ -981,7 +981,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v33）' : '通知未開啟，撳上面個掣開啟。（v33）';
+    ? '通知已開啟。（v34）' : '通知未開啟，撳上面個掣開啟。（v34）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -1150,6 +1150,7 @@ if ('serviceWorker' in navigator) {
 let stickerFile = null;
 let stickerDrawing = false;
 let stickerDrawMode = false;
+let drawEraser = false;
 
 function drawStickerImage(img) {
   const canvas = $('#stickerCanvas');
@@ -1210,11 +1211,18 @@ $('#stickerBgBtn').addEventListener('click', async () => {
 
 $('#stickerDrawBtn').addEventListener('click', () => {
   stickerDrawMode = !stickerDrawMode;
+  if (stickerDrawMode) drawEraser = false;
   $('#stickerEditorStatus').textContent = stickerDrawMode ? '畫畫模式：用手指喺圖上面畫。' : '';
 });
 
+$('#stickerTrimBtn').addEventListener('click', () => {
+  stickerDrawMode = true;
+  drawEraser = true;
+  $('#stickerEditorStatus').textContent =
+    '修邊模式：用手指捽走唔想要嘅位，粗幼可以調。捽錯咗就再撳一次自動去背景重嚟。';
+});
+
 let drawLast = null;
-let drawEraser = false;
 $('#drawEraserBtn').addEventListener('click', () => {
   drawEraser = !drawEraser;
   $('#drawEraserBtn').textContent = drawEraser ? '用返筆' : '擦膠';
