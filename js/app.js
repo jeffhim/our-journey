@@ -787,8 +787,8 @@ $('#exportBtn').addEventListener('click', async () => {
       profiles: state.profiles.map(({ id, username, slot }) => ({ id, username, slot })),
       messages, events, chores, rewards, redemptions,
     };
-    const name = `our-journey-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    const file = new File([JSON.stringify(backup, null, 2)], name, { type: 'application/json' });
+    const name = `our-journey-backup-${new Date().toISOString().slice(0, 10)}.txt`;
+    const file = new File([JSON.stringify(backup, null, 2)], name, { type: 'text/plain' });
     if (navigator.canShare?.({ files: [file] })) {
       await navigator.share({ files: [file], title: 'Our Journey 備份' });
     } else {
@@ -815,7 +815,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v20）' : '通知未開啟，撳上面個掣開啟。（v20）';
+    ? '通知已開啟。（v21）' : '通知未開啟，撳上面個掣開啟。（v21）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
