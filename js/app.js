@@ -90,10 +90,10 @@ async function initSupabase() {
   return createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
 }
 
-async function notifyPartner(title, body) {
+async function notifyPartner(title, body, messageId) {
   try {
     const { data, error } = await state.supabase.functions.invoke('send-push', {
-      body: { couple_id: state.couple.id, title, body, url: './' },
+      body: { couple_id: state.couple.id, title, body, url: './', message_id: messageId || null },
     });
     if (error) {
       let detail = error.message;
@@ -318,11 +318,11 @@ function resizeImage(file, maxSize, quality = 0.85) {
 }
 
 async function sendMessage(fields, pushBody) {
-  const { error } = await state.supabase.from('messages').insert({
+  const { data: inserted, error } = await state.supabase.from('messages').insert({
     couple_id: state.couple.id, sender_id: state.user.id, ...fields,
-  });
+  }).select('id').single();
   if (error) { toast(`Send 唔到：${error.message}`); return false; }
-  notifyPartner(`${state.me.username} 傳訊息俾你`, pushBody);
+  await notifyPartner(`${state.me.username} 傳訊息俾你`, pushBody, inserted?.id);
   await loadAll();
   return true;
 }
@@ -744,7 +744,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v17）' : '通知未開啟，撳上面個掣開啟。（v17）';
+    ? '通知已開啟。（v18）' : '通知未開啟，撳上面個掣開啟。（v18）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
