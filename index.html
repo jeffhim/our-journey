@@ -62,7 +62,7 @@
 
   <main id="tabRoot">
     <!-- 主頁 -->
-    <section class="tab-page" data-tab="home">
+    <section class="tab-page" data-tab="home" hidden>
       <div class="card hero-card">
         <div class="couple-row">
           <figure><img id="homeAvatarA" class="avatar-lg" alt=""><figcaption id="homeNameA"></figcaption></figure>
@@ -88,7 +88,7 @@
     </section>
 
     <!-- 聊天 -->
-    <section class="tab-page" data-tab="chat" hidden>
+    <section class="tab-page" data-tab="chat">
       <div id="chatList" class="chat-list"></div>
       <div id="stickerPanel" class="sticker-panel" hidden></div>
       <form id="chatForm" class="chat-form">
@@ -228,8 +228,8 @@
   </main>
 
   <nav class="tab-bar" aria-label="分頁">
-    <button type="button" data-tab-btn="home" class="active"><span>⌂</span>主頁</button>
-    <button type="button" data-tab-btn="chat"><span>💬</span>聊天</button>
+    <button type="button" data-tab-btn="home"><span>⌂</span>主頁</button>
+    <button type="button" data-tab-btn="chat" class="active"><span>💬</span>聊天</button>
     <button type="button" data-tab-btn="calendar"><span>▦</span>日曆</button>
     <button type="button" data-tab-btn="chores"><span>✓</span>家務<span id="choreBadge" class="badge" hidden></span></button>
     <button type="button" data-tab-btn="settings"><span>⚙</span>設定</button>
@@ -281,7 +281,7 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=39"></script>
+<script type="module" src="js/app.js?v=40"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
   <div id="stickerStage">
