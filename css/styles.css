@@ -288,3 +288,7 @@ dialog{max-height:calc(var(--app-height,100dvh) - 2rem);overflow-y:auto}
   white-space:nowrap;user-select:none;-webkit-user-select:none}
 .caption-tools{align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.6rem}
 .caption-tools input[type=color]{width:38px;height:32px;border:0;background:transparent;padding:0}
+
+.form-row>*{min-width:0;flex:1}
+.form-row input{width:100%;min-width:0}
+.reward .item-actions{justify-content:center}

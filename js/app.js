@@ -765,12 +765,34 @@ function renderChores() {
     </li>`;
   }).join('') : '<li class="empty">冇等確認嘅任務</li>';
 
+  const done = state.chores.filter((c) => c.status === 'confirmed')
+    .sort((a, b) => new Date(b.confirmed_at || b.completed_at) - new Date(a.confirmed_at || a.completed_at));
+  $('#choreDoneList').innerHTML = done.length ? done.slice(0, 20).map((c) => `<li>
+      <strong>${escapeHtml(c.title)}</strong> · ${c.points} 分
+      <div class="meta">${escapeHtml(nameOf(c.completed_by))} 做完 · ${formatDateHK(new Date(c.confirmed_at || c.completed_at))}</div>
+    </li>`).join('') : '<li class="empty">未有完成記錄</li>';
+
   const myPoints = computePoints(state.user.id, state.chores, state.redemptions);
-  $('#rewardGrid').innerHTML = state.rewards.length ? state.rewards.map((r) => `<div class="reward">
+  const rewardCard = (r) => {
+    const mine = !r.for_user || r.for_user === state.user.id;
+    const pts = computePoints(mine ? state.user.id : state.partner.id, state.chores, state.redemptions);
+    return `<div class="reward">
       <strong>${escapeHtml(r.title)}</strong><span class="cost">${r.cost} 分</span>
-      <button class="btn btn-pink btn-small" data-redeem="${r.id}" type="button" ${myPoints < r.cost ? 'disabled' : ''}>
-        ${myPoints < r.cost ? `仲差 ${r.cost - myPoints} 分` : '兌換'}</button>
-    </div>`).join('') : '<p class="empty">未有獎勵，加一個啦</p>';
+      <span class="meta">${mine ? '我想要' : `${escapeHtml(state.partner.username)} 想要`}</span>
+      ${mine ? `<button class="btn btn-pink btn-small" data-redeem="${r.id}" type="button" ${pts < r.cost ? 'disabled' : ''}>
+        ${pts < r.cost ? `仲差 ${r.cost - pts} 分` : '兌換'}</button>` : ''}
+      <div class="item-actions">
+        <button class="btn btn-ghost btn-small" data-edit-reward="${r.id}" type="button">修改</button>
+        <button class="btn btn-danger btn-small" data-del-reward="${r.id}" type="button">刪除</button>
+      </div>
+    </div>`;
+  };
+  const myRewards = state.rewards.filter((r) => !r.for_user || r.for_user === state.user.id);
+  const partnerRewards = state.rewards.filter((r) => r.for_user && r.for_user !== state.user.id);
+  $('#rewardGrid').innerHTML = state.rewards.length
+    ? `<h3>我想要</h3><div class="reward-grid">${myRewards.map(rewardCard).join('') || '<p class="empty">未有</p>'}</div>
+       <h3>${escapeHtml(state.partner.username)} 想要</h3><div class="reward-grid">${partnerRewards.map(rewardCard).join('') || '<p class="empty">未有</p>'}</div>`
+    : '<p class="empty">未有獎勵，加一個啦</p>';
 
   $('#redemptionList').innerHTML = state.redemptions.length
     ? state.redemptions.slice(0, 10).map((r) => {
@@ -789,6 +811,23 @@ function renderChores() {
   $$('[data-reject-chore]').forEach((b) => b.addEventListener('click', () => confirmChore(b.dataset.rejectChore, false)));
   $$('[data-redeem]').forEach((b) => b.addEventListener('click', () => redeemReward(b.dataset.redeem)));
   $$('[data-fulfill]').forEach((b) => b.addEventListener('click', () => fulfillRedemption(b.dataset.fulfill)));
+  $$('[data-del-reward]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('刪除呢個獎勵？')) return;
+    const { error } = await state.supabase.from('rewards').delete().eq('id', b.dataset.delReward);
+    if (error) { toast(error.message); return; }
+    await loadAll();
+  }));
+  $$('[data-edit-reward]').forEach((b) => b.addEventListener('click', async () => {
+    const r = state.rewards.find((x) => x.id === b.dataset.editReward);
+    const title = prompt('獎勵名稱', r.title);
+    if (title === null) return;
+    const cost = Number(prompt('所需積分', r.cost));
+    if (!title.trim() || !(cost > 0)) { toast('名稱同積分要填啱'); return; }
+    const { error } = await state.supabase.from('rewards')
+      .update({ title: title.trim(), cost }).eq('id', r.id);
+    if (error) { toast(error.message); return; }
+    await loadAll();
+  }));
 }
 
 $('#choreForm').addEventListener('submit', async (e) => {
@@ -829,6 +868,12 @@ async function confirmChore(id, ok) {
   await loadAll();
 }
 
+let rewardFor = 'me';
+$$('[data-reward-for]').forEach((b) => b.addEventListener('click', () => {
+  rewardFor = b.dataset.rewardFor;
+  $$('[data-reward-for]').forEach((x) => x.classList.toggle('active', x === b));
+}));
+
 $('#rewardForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const { error } = await state.supabase.from('rewards').insert({
@@ -836,6 +881,7 @@ $('#rewardForm').addEventListener('submit', async (e) => {
     title: $('#rewardTitle').value.trim(),
     cost: Number($('#rewardCost').value),
     created_by: state.user.id,
+    for_user: rewardFor === 'me' ? state.user.id : state.partner.id,
   });
   if (error) { toast(error.message); return; }
   e.target.reset(); $('#rewardCost').value = 50;
@@ -1016,7 +1062,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v36）' : '通知未開啟，撳上面個掣開啟。（v36）';
+    ? '通知已開啟。（v37）' : '通知未開啟，撳上面個掣開啟。（v37）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {

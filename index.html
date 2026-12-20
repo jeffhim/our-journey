@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=13">
+<link rel="stylesheet" href="css/styles.css?v=14">
 <script src="config.js" onerror="window.__ojConfigMissing=true"></script>
 </head>
 <body>
@@ -145,6 +145,7 @@
       </div>
       <div class="card"><h2>等緊做</h2><ul id="choreOpenList" class="plain-list"></ul></div>
       <div class="card"><h2>等對方確認</h2><ul id="chorePendingList" class="plain-list"></ul></div>
+      <div class="card"><h2>完成記錄</h2><ul id="choreDoneList" class="plain-list"></ul></div>
       <div class="card">
         <h2>積分兌換獎勵</h2>
         <div id="rewardGrid" class="reward-grid"></div>
@@ -152,6 +153,10 @@
           <div class="form-row">
             <input id="rewardTitle" placeholder="新獎勵，例如：請飲珍珠奶茶" required>
             <input id="rewardCost" type="number" min="1" value="50" required aria-label="所需積分">
+          </div>
+          <div class="segmented" role="group" aria-label="邊個想要">
+            <button type="button" data-reward-for="me" class="active">我想要</button>
+            <button type="button" data-reward-for="partner">佢想要</button>
           </div>
           <button class="btn btn-pink" type="submit">新增獎勵</button>
         </form>
@@ -263,7 +268,7 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=36"></script>
+<script type="module" src="js/app.js?v=37"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
   <div id="stickerStage">
