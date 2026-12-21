@@ -564,7 +564,10 @@ async function renderChat() {
     lastRowHtml = new Map(parts.map((x) => [x.id, x.html]));
     lastChatHtml = html;
   }
-  try { localStorage.setItem('oj-chat-snapshot', html); } catch { /* 太大就唔存 */ }
+  clearTimeout(window.__ojSnapTimer);
+  window.__ojSnapTimer = setTimeout(() => {
+    try { localStorage.setItem('oj-chat-snapshot', html); } catch { /* 太大就唔存 */ }
+  }, 1500);
   // 冇重畫嗰陣按鈕仲係舊嗰啲，唔好重複加 listener，唔係撳一次會觸發好多次。
   $$('[data-save-photo]').forEach((btn) => {
     if (btn.dataset.wired) return;
@@ -601,8 +604,16 @@ async function sendMessage(fields, pushBody) {
       created_at: new Date().toISOString(), delivered_at: null, read_at: null,
       ...fields,
     });
-    await renderChat();
-    scrollChatToBottom();
+    if (fields.kind === 'text') {
+      const time = new Date().toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' });
+      $('#chatList').insertAdjacentHTML('beforeend',
+        `<div class="msg-row mine" data-mid="${tempId}"><span class="heart" title="未送達">♡</span><div class="msg mine">${escapeHtml(fields.body)}<span class="meta">${escapeHtml(state.me.username)} · ${time}</span></div></div>`);
+      lastChatHtml = null; // 下次 render 會對齊
+      scrollChatToBottom();
+    } else {
+      await renderChat();
+      scrollChatToBottom();
+    }
   }
   const { data: inserted, error } = await state.supabase.from('messages').insert({
     couple_id: state.couple.id, sender_id: state.user.id, ...fields,
@@ -1368,7 +1379,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v65）' : '通知未開啟，撳上面個掣開啟。（v65）';
+    ? '通知已開啟。（v66）' : '通知未開啟，撳上面個掣開啟。（v66）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
