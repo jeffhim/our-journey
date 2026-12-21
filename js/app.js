@@ -636,7 +636,8 @@ function saveFailedMessages() {
   try {
     const failed = state.messages.filter((m) => m.failed)
       .map((m) => ({ id: m.id, kind: m.kind, body: m.body, sticker_id: m.sticker_id,
-        reply_to_id: m.reply_to_id || null, created_at: m.created_at, pushBody: m.pushBody }));
+        reply_to_id: m.reply_to_id || null, photo_original_path: m.photo_original_path || null,
+        photo_thumb_path: m.photo_thumb_path || null, created_at: m.created_at, pushBody: m.pushBody }));
     localStorage.setItem('oj-failed', JSON.stringify(failed));
   } catch { /* ignore */ }
 }
@@ -667,17 +668,39 @@ function scheduleAutoRetry(tempId, attempt = 0) {
 window.addEventListener('online', () => {
   state.messages.filter((m) => m.failed).forEach((m) => scheduleAutoRetry(m.id, 0));
 });
+const retryInFlight = new Set();
+function newMessageId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
+}
+async function fetchExistingMessage(id) {
+  const { data } = await state.supabase.from('messages').select('*').eq('id', id).single();
+  return data || null;
+}
 async function retryMessage(tempId, silent = false) {
+  if (retryInFlight.has(tempId)) return true; // 已重試緊，唔好重複 insert
   const m = state.messages.find((x) => x.id === tempId);
-  if (!m) return;
+  if (!m) return true;
+  retryInFlight.add(tempId);
+  clearTimeout(retryTimers.get(tempId));
+  try {
   m.failed = false; rowHtmlCache.delete(tempId);
   const fields = { kind: m.kind };
   if (m.body) fields.body = m.body;
   if (m.sticker_id) fields.sticker_id = m.sticker_id;
   if (m.reply_to_id) fields.reply_to_id = m.reply_to_id;
-  const { data: inserted, error } = await state.supabase.from('messages').insert({
+  if (m.photo_original_path) fields.photo_original_path = m.photo_original_path;
+  if (m.photo_thumb_path) fields.photo_thumb_path = m.photo_thumb_path;
+  // 用返同一個 id：上次其實入咗資料庫但回覆遺失嗰陣，重試唔會變兩句。
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tempId);
+  let { data: inserted, error } = await state.supabase.from('messages').insert({
+    ...(isUuid ? { id: tempId } : {}),
     couple_id: state.couple.id, sender_id: state.user.id, ...fields,
   }).select('*').single();
+  if (error && error.code === '23505' && isUuid) { inserted = await fetchExistingMessage(tempId); if (inserted) error = null; }
   if (error) {
     m.failed = true; rowHtmlCache.delete(tempId); saveFailedMessages();
     await renderChat();
@@ -690,11 +713,12 @@ async function retryMessage(tempId, silent = false) {
   await renderChat(); scrollChatToBottom();
   notifyPartner(`${state.me.username} 傳訊息俾你`, m.pushBody || '有新訊息', inserted?.id);
   return true;
+  } finally { retryInFlight.delete(tempId); }
 }
 
 async function sendMessage(fields, pushBody) {
   // 即刻顯示自己嗰句，唔使等伺服器回覆先見到。
-  const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const tempId = newMessageId();
   const optimistic = fields.kind !== 'photo';
   if (optimistic) {
     state.messages.push({
@@ -713,9 +737,10 @@ async function sendMessage(fields, pushBody) {
       scrollChatToBottom();
     }
   }
-  const { data: inserted, error } = await state.supabase.from('messages').insert({
-    couple_id: state.couple.id, sender_id: state.user.id, ...fields,
+  let { data: inserted, error } = await state.supabase.from('messages').insert({
+    id: tempId, couple_id: state.couple.id, sender_id: state.user.id, ...fields,
   }).select('*').single();
+  if (error && error.code === '23505') { inserted = await fetchExistingMessage(tempId); if (inserted) error = null; }
   if (error) {
     const m = state.messages.find((x) => x.id === tempId);
     if (m) { m.failed = true; m.pushBody = pushBody; }
@@ -1575,7 +1600,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v72）' : '通知未開啟，撳上面個掣開啟。（v72）';
+    ? '通知已開啟。（v73）' : '通知未開啟，撳上面個掣開啟。（v73）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
