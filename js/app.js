@@ -618,12 +618,20 @@ async function sendMessage(fields, pushBody) {
 $('#chatList').addEventListener('scroll', () => {
   if ($('#chatList').scrollTop < 80) loadOlderMessages();
 });
+function autoGrowChatInput() {
+  const input = $('#chatInput');
+  input.style.height = 'auto';
+  input.style.height = `${Math.min(input.scrollHeight, 120)}px`;
+}
+$('#chatInput').addEventListener('input', autoGrowChatInput);
+
 $('#chatForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const input = $('#chatInput');
   const body = input.value.trim();
   if (!body) return;
   input.value = '';
+  autoGrowChatInput();
   await sendMessage({ kind: 'text', body }, body.slice(0, 80));
 });
 
@@ -1343,7 +1351,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v63）' : '通知未開啟，撳上面個掣開啟。（v63）';
+    ? '通知已開啟。（v64）' : '通知未開啟，撳上面個掣開啟。（v64）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {

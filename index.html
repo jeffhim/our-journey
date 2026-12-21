@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=58">
+<link rel="stylesheet" href="css/styles.css?v=64">
 <script src="config.js" onerror="window.__ojConfigMissing=true"></script>
 </head>
 <body>
@@ -110,7 +110,7 @@ try {
         <label class="icon-btn" aria-label="Send 相">▣
           <input id="chatPhotoInput" type="file" accept="image/*,video/*" hidden>
         </label>
-        <input id="chatInput" type="text" placeholder="打啲嘢俾佢…" autocomplete="off">
+        <textarea id="chatInput" rows="1" placeholder="打啲嘢俾佢…" autocomplete="off"></textarea>
         <button type="submit" class="btn btn-primary btn-send">Send</button>
       </form>
       <p class="hint">相片：對方儲存落手機之後，雲端原圖會自動刪除，只留細縮圖，慳儲存空間。</p>
@@ -291,7 +291,7 @@ try {
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=63"></script>
+<script type="module" src="js/app.js?v=64"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
   <div id="stickerStage">

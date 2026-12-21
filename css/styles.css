@@ -108,7 +108,10 @@ figure:last-child .avatar-lg{border-color:var(--pink)}
   position:sticky; bottom:5.2rem; display:flex; gap:.5rem; align-items:center;
   background:rgba(255,255,255,.94); padding:.55rem; border-radius:999px; box-shadow:var(--shadow);
 }
-.chat-form input[type=text]{border:0; background:transparent}
+.chat-form textarea{border:0; background:transparent; flex:1; min-width:0; resize:none;
+  font:inherit; line-height:1.4; max-height:7.5rem; overflow-y:auto; padding:.45rem .2rem}
+.chat-form{align-items:flex-end; border-radius:28px}
+.msg{white-space:pre-wrap}
 .sticker-panel{
   display:grid; grid-template-columns:repeat(4,1fr); gap:.5rem; background:var(--white);
   border-radius:var(--radius); box-shadow:var(--shadow); padding:.8rem; margin-bottom:.8rem;
