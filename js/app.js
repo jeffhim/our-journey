@@ -126,10 +126,10 @@ async function initSupabase() {
   return createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
 }
 
-async function notifyPartner(title, body, messageId) {
+async function notifyPartner(title, body, messageId, tab = 'chat') {
   try {
     const { data, error } = await state.supabase.functions.invoke('send-push', {
-      body: { couple_id: state.couple.id, title, body, url: './', message_id: messageId || null },
+      body: { couple_id: state.couple.id, title, body, url: `./?tab=${tab}`, message_id: messageId || null },
     });
     if (error) {
       let detail = error.message;
@@ -1128,7 +1128,7 @@ function renderCalendar() {
     const ev = state.events.find((e) => e.id === btn.dataset.delEvent);
     const { error } = await state.supabase.from('events').delete().eq('id', btn.dataset.delEvent);
     if (error) { toast(`刪唔到：${error.message}`); return; }
-    if (ev) notifyPartner('日曆更新', `${state.me.username} 刪咗活動「${ev.title}」`);
+    if (ev) notifyPartner('日曆更新', `${state.me.username} 刪咗活動「${ev.title}」`, null, 'calendar');
     toast('活動已刪除');
     await loadAll();
   }));
@@ -1219,7 +1219,7 @@ $('#eventForm').addEventListener('submit', async (e) => {
     : await sb.from('events').insert({ ...payload, created_by: state.user.id });
   if (error) { toast(`儲存失敗：${error.message}`); return; }
   $('#eventDialog').close();
-  notifyPartner('日曆更新', `${state.me.username} ${state.editingEventId ? '改咗' : '加咗'}活動「${payload.title}」`);
+  notifyPartner('日曆更新', `${state.me.username} ${state.editingEventId ? '改咗' : '加咗'}活動「${payload.title}」`, null, 'calendar');
   toast('活動儲存好啦');
   await loadAll();
 });
@@ -1230,7 +1230,7 @@ $('#eventDelete').addEventListener('click', async () => {
   const { error } = await state.supabase.from('events').delete().eq('id', state.editingEventId);
   if (error) { toast(`刪除失敗：${error.message}`); return; }
   $('#eventDialog').close();
-  if (ev) notifyPartner('日曆更新', `${state.me.username} 刪咗活動「${ev.title}」`);
+  if (ev) notifyPartner('日曆更新', `${state.me.username} 刪咗活動「${ev.title}」`, null, 'calendar');
   await loadAll();
 });
 
@@ -1311,14 +1311,14 @@ function renderChores() {
       .update({ status: 'confirmed', confirmed_at: new Date().toISOString() })
       .eq('id', b.dataset.confirmPayment);
     if (error) { toast(error.message); return; }
-    notifyPartner('找數確認', `${state.me.username} 確認收到錢，條數更新咗`);
+    notifyPartner('找數確認', `${state.me.username} 確認收到錢，條數更新咗`, null, 'chores');
     await loadAll();
   }));
   $$('[data-approve-chore]').forEach((b) => b.addEventListener('click', async () => {
     const c = state.chores.find((x) => x.id === b.dataset.approveChore);
     const { error } = await state.supabase.from('chores').update({ status: 'open' }).eq('id', c.id);
     if (error) { toast(error.message); return; }
-    notifyPartner('任務已確認', `${state.me.username} 確認「${c.title}」合理，邊個做咗先都得`);
+    notifyPartner('任務已確認', `${state.me.username} 確認「${c.title}」合理，邊個做咗先都得`, null, 'chores');
     await loadAll();
   }));
   $$('[data-delete-proposal]').forEach((b) => b.addEventListener('click', async () => {
@@ -1333,7 +1333,7 @@ function renderChores() {
     if (!confirm('取消呢個任務？')) return;
     const { error } = await state.supabase.from('chores').delete().eq('id', c.id);
     if (error) { toast(error.message); return; }
-    notifyPartner('任務取消', `${state.me.username} 覺得「${c.title}」唔合理，取消咗`);
+    notifyPartner('任務取消', `${state.me.username} 覺得「${c.title}」唔合理，取消咗`, null, 'chores');
     await loadAll();
   }));
   $$('[data-complete-chore]').forEach((b) => b.addEventListener('click', () => completeChore(b.dataset.completeChore)));
@@ -1350,7 +1350,7 @@ $('#paymentForm').addEventListener('submit', async (e) => {
   });
   if (error) { toast(`記錄唔到：${error.message}`); return; }
   e.target.reset();
-  notifyPartner('找數等確認', `${state.me.username} 話過咗錢俾你，等你確認收到`);
+  notifyPartner('找數等確認', `${state.me.username} 話過咗錢俾你，等你確認收到`, null, 'chores');
   await loadAll();
 });
 
@@ -1369,7 +1369,7 @@ $('#choreForm').addEventListener('submit', async (e) => {
   });
   if (error) { toast(`發佈失敗：${error.message}`); return; }
   e.target.reset(); $('#chorePoints').value = 20; $('#choreRepeatDaysWrap').hidden = true;
-  notifyPartner('新任務等確認', `${state.me.username} 發佈「${title}」，等你確認合唔合理`);
+  notifyPartner('新任務等確認', `${state.me.username} 發佈「${title}」，等你確認合唔合理`, null, 'chores');
   await loadAll();
 });
 
@@ -1389,7 +1389,7 @@ async function completeChore(id) {
     status: 'pending', completed_by: state.user.id, completed_at: new Date().toISOString(),
   }).eq('id', id);
   if (error) { toast(error.message); return; }
-  notifyPartner('家務等確認', `${state.me.username} 做完「${chore.title}」，等你確認入賬`);
+  notifyPartner('家務等確認', `${state.me.username} 做完「${chore.title}」，等你確認入賬`, null, 'chores');
   await loadAll();
 }
 
@@ -1435,7 +1435,7 @@ async function confirmChore(id, ok) {
     await state.supabase.from('chores').insert(rows);
   }
   notifyPartner(ok ? '金額入賬' : '任務退回',
-    ok ? `「${chore.title}」確認完成，${nameOf(chore.completed_by)} +HK$${chore.points}` : `「${chore.title}」俾退回，要再做過`);
+    ok ? `「${chore.title}」確認完成，${nameOf(chore.completed_by)} +HK$${chore.points}` : `「${chore.title}」俾退回，要再做過`, null, 'chores');
   await loadAll();
 }
 
@@ -1600,7 +1600,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v74）' : '通知未開啟，撳上面個掣開啟。（v74）';
+    ? '通知已開啟。（v75）' : '通知未開啟，撳上面個掣開啟。（v75）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -1648,7 +1648,7 @@ async function enterApp(session) {
       $('#appView').hidden = false; document.querySelector('.tab-bar').hidden = false;
       await loadAll();
       subscribeRealtime();
-      switchTab('chat');
+      switchTab(new URLSearchParams(location.search).get('tab') || 'chat');
       return;
     }
   } catch { /* 用返正常流程 */ }
@@ -1667,7 +1667,7 @@ async function enterApp(session) {
   $('#appView').hidden = false; document.querySelector('.tab-bar').hidden=false;
   await loadAll();
   subscribeRealtime();
-  switchTab('chat');
+  switchTab(new URLSearchParams(location.search).get('tab') || 'chat');
 }
 
 function wireAuth() {
@@ -2013,7 +2013,7 @@ $('#stickerSaveBtn').addEventListener('click', async () => {
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {
-    if (e.data?.type === 'open-chat') { switchTab('chat'); loadAll().catch(() => {}); }
+    if (e.data?.type === 'open-tab') { switchTab(e.data.tab || 'chat'); loadAll().catch(() => {}); }
     if (e.data?.type === 'push-received' && state.user) loadAll().catch(() => {});
   });
 }

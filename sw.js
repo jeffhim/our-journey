@@ -1,5 +1,5 @@
 /* Our Journey service worker：app shell 快取 + Web Push */
-const CACHE = 'our-journey-v74';
+const CACHE = 'our-journey-v75';
 const SHELL = [
   './', './index.html', './css/styles.css', './js/app.js', './js/utils.js',
   './js/stickers.js', './js/vendor/supabase-js-2.120.1.js', './manifest.webmanifest',
@@ -79,12 +79,13 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = new URL('./?tab=chat', self.location.href).href;
+  const target = new URL(event.notification.data?.url || './?tab=chat', self.location.href).href;
+  const tab = new URL(target).searchParams.get('tab') || 'chat';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
         if (client.url.startsWith(new URL('./', self.location.href).href) && 'focus' in client) {
-          client.postMessage({ type: 'open-chat' });
+          client.postMessage({ type: 'open-tab', tab });
           // iOS 有時 postMessage 會漏；直接 navigate 去聊天連結最穩陣。
           if ('navigate' in client) return client.navigate(target).then((c) => (c || client).focus());
           return client.focus();
