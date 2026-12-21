@@ -78,6 +78,7 @@ let chatFirstRender = true;
 // 瀏覽器序列化 SVG sticker 嗰陣寫法會唔同，永遠唔相等，
 // 結果每次更新都成版重畫、啲相閃一閃重新載入。
 let lastChatHtml = null;
+let lastRowHtml = new Map();
 function scrollChatToBottom() {
   const list = $('#chatList');
   if (!list) return;
@@ -248,7 +249,13 @@ async function ensureRepeatRounds() {
   } catch { /* 下次再試 */ } finally { ensuringRounds = false; }
 }
 
+let loadingAll = false;
 async function loadAll() {
+  if (loadingAll) return;
+  loadingAll = true;
+  try { await loadAllInner(); } finally { loadingAll = false; }
+}
+async function loadAllInner() {
   const sb = state.supabase;
   const cid = state.couple.id;
   const [profiles, couple, messages, events, chores, rewards, redemptions] = await Promise.all([
@@ -314,8 +321,34 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { markReceipts(); if (state.user) loadAll().catch(() => {}); }
 });
 setInterval(() => {
-  if (!document.hidden && state.user && activeTab === 'chat') loadAll().catch(() => {});
-}, 10000);
+  if (!document.hidden && state.user && activeTab === 'chat') refreshMessages().catch(() => {});
+}, 15000);
+
+/* 輕量更新：淨係攞最新訊息合併，唔好成個 app 重新載入。 */
+let refreshingMessages = false;
+async function refreshMessages() {
+  if (refreshingMessages || !state.couple) return;
+  refreshingMessages = true;
+  try {
+    const { data, error } = await state.supabase.from('messages').select('*')
+      .eq('couple_id', state.couple.id)
+      .order('created_at', { ascending: false }).limit(30);
+    if (error || !data) return;
+    const byId = new Map(state.messages.map((m) => [m.id, m]));
+    let changed = false;
+    for (const m of data) {
+      const old = byId.get(m.id);
+      if (!old || JSON.stringify(old) !== JSON.stringify(m)) changed = true;
+      byId.set(m.id, m);
+    }
+    if (!changed) return;
+    state.messages = [...byId.values()]
+      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    await renderChat();
+    markReceipts();
+    updateBadge();
+  } finally { refreshingMessages = false; }
+}
 
 /* 主畫面圖示紅色數字：未讀訊息數。 */
 async function updateBadge() {
@@ -494,14 +527,35 @@ async function renderChat() {
         ? '<span class="heart delivered" title="已送達">♥</span>'
         : '<span class="heart" title="未送達">♡</span>';
     }
-    parts.push(`<div class="msg-row ${mine ? 'mine' : 'theirs'}">${heart}<div class="msg ${mine ? 'mine' : 'theirs'}">${inner}<span class="meta">${escapeHtml(nameOf(m.sender_id))} · ${time}</span></div></div>`);
+    parts.push({ id: m.id, html: `<div class="msg-row ${mine ? 'mine' : 'theirs'}" data-mid="${m.id}">${heart}<div class="msg ${mine ? 'mine' : 'theirs'}">${inner}<span class="meta">${escapeHtml(nameOf(m.sender_id))} · ${time}</span></div></div>` });
   }
   const nearBottom = chatFirstRender
     || list.scrollHeight - list.scrollTop - list.clientHeight < 160;
   chatFirstRender = false;
-  const html = parts.join('') || '<p class="empty">未有訊息，send 第一句啦</p>';
-  // 內容冇變就唔好重畫，避免啲相閃一閃重新載入。
-  if (lastChatHtml !== html) { list.innerHTML = html; lastChatHtml = html; }
+  const html = parts.map((x) => x.html).join('') || '<p class="empty">未有訊息，send 第一句啦</p>';
+  // 增量更新：新訊息只加落尾，改咗嗰行先換，唔好成版重畫令啲相閃。
+  if (lastChatHtml !== html) {
+    const existing = [...list.querySelectorAll(':scope > .msg-row[data-mid]')];
+    const canPatch = existing.length > 0 && parts.length >= existing.length
+      && existing.every((el, i) => el.dataset.mid === parts[i].id);
+    if (canPatch) {
+      parts.forEach((part, i) => {
+        if (i < existing.length) {
+          if (lastRowHtml.get(part.id) !== part.html) {
+            const tpl = document.createElement('template');
+            tpl.innerHTML = part.html;
+            existing[i].replaceWith(tpl.content.firstElementChild);
+          }
+        } else {
+          list.insertAdjacentHTML('beforeend', part.html);
+        }
+      });
+    } else {
+      list.innerHTML = html;
+    }
+    lastRowHtml = new Map(parts.map((x) => [x.id, x.html]));
+    lastChatHtml = html;
+  }
   try { localStorage.setItem('oj-chat-snapshot', html); } catch { /* 太大就唔存 */ }
   // 冇重畫嗰陣按鈕仲係舊嗰啲，唔好重複加 listener，唔係撳一次會觸發好多次。
   $$('[data-save-photo]').forEach((btn) => {
@@ -530,15 +584,33 @@ function resizeImage(file, maxSize, quality = 0.85) {
 }
 
 async function sendMessage(fields, pushBody) {
-  const { data: inserted, error } = await state.supabase.from('messages').insert({
-    couple_id: state.couple.id, sender_id: state.user.id, ...fields,
-  }).select('*').single();
-  if (error) { toast(`Send 唔到：${error.message}`); return false; }
-  if (inserted && !state.messages.some((m) => m.id === inserted.id)) {
-    state.messages.push(inserted);
+  // 即刻顯示自己嗰句，唔使等伺服器回覆先見到。
+  const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const optimistic = fields.kind !== 'photo';
+  if (optimistic) {
+    state.messages.push({
+      id: tempId, couple_id: state.couple.id, sender_id: state.user.id,
+      created_at: new Date().toISOString(), delivered_at: null, read_at: null,
+      ...fields,
+    });
     await renderChat();
     scrollChatToBottom();
   }
+  const { data: inserted, error } = await state.supabase.from('messages').insert({
+    couple_id: state.couple.id, sender_id: state.user.id, ...fields,
+  }).select('*').single();
+  if (error) {
+    state.messages = state.messages.filter((m) => m.id !== tempId);
+    await renderChat();
+    toast(`Send 唔到：${error.message}`);
+    return false;
+  }
+  state.messages = state.messages.filter((m) => m.id !== tempId);
+  if (inserted && !state.messages.some((m) => m.id === inserted.id)) {
+    state.messages.push(inserted);
+  }
+  await renderChat();
+  scrollChatToBottom();
   notifyPartner(`${state.me.username} 傳訊息俾你`, pushBody, inserted?.id);
   return true;
 }
@@ -1271,7 +1343,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v62）' : '通知未開啟，撳上面個掣開啟。（v62）';
+    ? '通知已開啟。（v63）' : '通知未開啟，撳上面個掣開啟。（v63）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
