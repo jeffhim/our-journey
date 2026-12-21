@@ -143,7 +143,24 @@ async function notifyPartner(title, body, messageId) {
       toast(data?.subs
         ? `通知被拒（${data.errors?.[0]?.status ?? '?'}）`
         : '對方部機未開啟通知');
-    } else toast(`通知已交俾 Apple（${data.sent} 部機）`);
+    } else {
+      // Apple 收咗通知嗰下即刻將心心變粉紅，唔好等 realtime 兜返嚟；
+      // realtime 漏咗更新嗰陣，之前要等 15 秒輕量更新先變色。
+      if (messageId) {
+        const m = state.messages.find((x) => x.id === messageId);
+        if (m && !m.read_at) {
+          if (!m.delivered_at) m.delivered_at = new Date().toISOString();
+          const heart = document.querySelector(
+            `.msg-row[data-mid="${CSS.escape(messageId)}"] .heart`);
+          if (heart) {
+            heart.classList.add('delivered');
+            heart.textContent = '♥';
+            heart.title = '已送達';
+          }
+        }
+      }
+      toast(`通知已交俾 Apple（${data.sent} 部機）`);
+    }
   } catch (err) { toast(`通知 send 唔到：${err.message}`); }
 }
 
@@ -1379,7 +1396,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v67）' : '通知未開啟，撳上面個掣開啟。（v67）';
+    ? '通知已開啟。（v68）' : '通知未開啟，撳上面個掣開啟。（v68）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
