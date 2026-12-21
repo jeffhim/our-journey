@@ -97,7 +97,11 @@ function scrollChatToBottom() {
 let baselineHeight = window.innerHeight;
 function syncAppHeight() {
   const vv = window.visualViewport;
-  const height = vv ? vv.height : window.innerHeight;
+  let height = vv ? vv.height : window.innerHeight;
+  // 冇輸入欄 focus 嗰陣鍵盤一定收咗；高度唔應該細過全屏，
+  // 唔係 iOS 漏咗 resize 事件就會成版縮咗、tab bar 唔見咗。
+  const editing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '');
+  if (!editing) height = Math.max(height, window.innerHeight);
   if (height > baselineHeight) baselineHeight = height;
   document.documentElement.style.setProperty('--app-height', `${height}px`);
   document.documentElement.style.setProperty(
@@ -113,6 +117,9 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener('scroll', syncAppHeight);
 }
 window.addEventListener('resize', syncAppHeight);
+document.addEventListener('focusout', () => setTimeout(syncAppHeight, 80));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncAppHeight(); });
+setInterval(syncAppHeight, 1500);
 syncAppHeight();
 $$('[data-tab-btn]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tabBtn)));
 $$('[data-goto]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.goto)));
@@ -1684,7 +1691,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v77）' : '通知未開啟，撳上面個掣開啟。（v77）';
+    ? '通知已開啟。（v78）' : '通知未開啟，撳上面個掣開啟。（v78）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
