@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=71">
+<link rel="stylesheet" href="css/styles.css?v=77">
 <script src="config.js" onerror="window.__ojConfigMissing=true"></script>
 </head>
 <body>
@@ -103,10 +103,15 @@ try {
 
     <!-- 聊天 -->
     <section class="tab-page" data-tab="chat">
+      <div id="chatSearchBar" class="chat-search" hidden>
+        <input id="chatSearchInput" type="search" placeholder="搜尋聊天記錄…" autocomplete="off">
+      </div>
+      <div id="chatSearchResults" class="chat-search-results" hidden></div>
       <div id="chatList" class="chat-list"></div>
       <div id="stickerPanel" class="sticker-panel" hidden></div>
       <div id="replyBar" class="reply-bar" hidden><span id="replyBarText"></span><button type="button" id="replyCancel" aria-label="取消回覆">×</button></div>
       <form id="chatForm" class="chat-form">
+        <button type="button" id="chatSearchToggle" class="icon-btn" aria-label="搜尋">🔍</button>
         <button type="button" id="stickerToggle" class="icon-btn" aria-label="Sticker">☺</button>
         <label class="icon-btn" aria-label="Send 相">▣
           <input id="chatPhotoInput" type="file" accept="image/*,video/*" hidden>
@@ -292,7 +297,7 @@ try {
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=76"></script>
+<script type="module" src="js/app.js?v=77"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
   <div id="stickerStage">

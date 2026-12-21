@@ -848,6 +848,7 @@ function openMsgMenu(m, x, y) {
   menu.innerHTML = `<div class="msg-menu-reactions">${REACTION_EMOJIS.map((e) =>
     `<button type="button" data-react="${e}">${e}</button>`).join('')}</div>
     <button type="button" data-act="reply">↩ 回覆</button>
+    ${m.kind === 'text' ? '<button type="button" data-act="copy">📋 複製</button>' : ''}
     ${mine ? '<button type="button" data-act="delete" class="danger">🗑 刪除（雙方）</button>' : ''}`;
   document.body.appendChild(menu);
   menu.style.left = `${Math.min(x, innerWidth - 250)}px`;
@@ -862,6 +863,11 @@ function openMsgMenu(m, x, y) {
     if (error) { toast(`Reaction 唔到：${error.message}`); return; }
     m.reactions = reactions; rowHtmlCache.delete(m.id); await renderChat();
   }));
+  menu.querySelector('[data-act="copy"]')?.addEventListener('click', async () => {
+    closeMsgMenu();
+    try { await navigator.clipboard.writeText(m.body || ''); toast('已複製'); }
+    catch { toast('複製唔到'); }
+  });
   menu.querySelector('[data-act="reply"]')?.addEventListener('click', () => {
     closeMsgMenu(); setReplyTo(m);
   });
@@ -909,6 +915,58 @@ document.addEventListener('click', (e) => {
     row = null;
   }, { passive: true });
 }
+
+
+/* 搜尋聊天記錄 */
+$('#chatSearchToggle').addEventListener('click', () => {
+  const bar = $('#chatSearchBar');
+  bar.hidden = !bar.hidden;
+  if (!bar.hidden) $('#chatSearchInput').focus();
+  else $('#chatSearchResults').hidden = true;
+});
+let searchTimer = null;
+$('#chatSearchInput').addEventListener('input', (e) => {
+  clearTimeout(searchTimer);
+  const q = e.target.value.trim();
+  const box = $('#chatSearchResults');
+  if (!q) { box.hidden = true; return; }
+  searchTimer = setTimeout(async () => {
+    const { data, error } = await state.supabase.from('messages').select('*')
+      .eq('couple_id', state.couple.id).eq('kind', 'text')
+      .ilike('body', `%${q.replace(/[%_]/g, '')}%`)
+      .order('created_at', { ascending: false }).limit(50);
+    if (error) { box.innerHTML = '<p class="empty">搜尋失敗</p>'; box.hidden = false; return; }
+    const rows = (data || []).filter((m) => !m.deleted_at);
+    box.innerHTML = rows.length ? rows.map((m) => {
+      const d = new Date(m.created_at);
+      const when = `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${d.toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' })}`;
+      return `<button type="button" class="search-hit" data-hit="${m.id}">
+        <strong>${escapeHtml(nameOf(m.sender_id))}</strong> <span class="meta">${when}</span>
+        <span>${escapeHtml(m.body.slice(0, 100))}</span></button>`;
+    }).join('') : '<p class="empty">搵唔到</p>';
+    box.hidden = false;
+    box.querySelectorAll('[data-hit]').forEach((b) => b.addEventListener('click', async () => {
+      const hit = rows.find((m) => m.id === b.dataset.hit);
+      box.hidden = true;
+      if (!state.messages.some((m) => m.id === hit.id)) {
+        // 載入嗰句前後嘅訊息
+        const { data: around } = await state.supabase.from('messages').select('*')
+          .eq('couple_id', state.couple.id)
+          .lte('created_at', hit.created_at)
+          .order('created_at', { ascending: false }).limit(50);
+        const byId = new Map(state.messages.map((m) => [m.id, m]));
+        (around || []).forEach((m) => byId.set(m.id, m));
+        state.messages = [...byId.values()]
+          .sort((a, b2) => new Date(a.created_at) - new Date(b2.created_at));
+        await renderChat();
+      }
+      const el = document.querySelector(`.msg-row[data-mid="${hit.id}"]`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.classList.add('flash');
+      setTimeout(() => el?.classList.remove('flash'), 1600);
+    }));
+  }, 350);
+});
 
 $('#stickerToggle').addEventListener('click', async () => {
   const panel = $('#stickerPanel');
@@ -1626,7 +1684,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v76）' : '通知未開啟，撳上面個掣開啟。（v76）';
+    ? '通知已開啟。（v77）' : '通知未開啟，撳上面個掣開啟。（v77）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
