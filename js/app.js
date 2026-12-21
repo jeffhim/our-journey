@@ -515,19 +515,21 @@ async function renderChat() {
   for (const m of state.messages) {
     const sig = [m.kind, m.body, m.sticker_id, m.photo_original_path,
       m.photo_thumb_path, m.photo_deleted_at, m.delivered_at, m.read_at,
+      m.reply_to_id, m.deleted_at, JSON.stringify(m.reactions || {}),
       nameOf(m.sender_id)].join('|');
     const cached = rowHtmlCache.get(m.id);
     if (cached && cached.sig === sig) { parts.push({ id: m.id, html: cached.html }); continue; }
     const mine = m.sender_id === state.user.id;
     const time = new Date(m.created_at).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' });
     let inner = '';
-    if (m.kind === 'text') inner = escapeHtml(m.body);
-    else if (m.kind === 'sticker' && m.sticker_id?.startsWith('custom:')) {
+    if (m.deleted_at) inner = '<span class="deleted-msg">🚫 已刪除訊息</span>';
+    else if (m.kind === 'text') inner = escapeHtml(m.body);
+    else if (m.kind === 'sticker' && !m.deleted_at && m.sticker_id?.startsWith('custom:')) {
       const url = await signedUrl('chat-photos', m.sticker_id.slice(7));
       inner = `<img class="custom-sticker" src="${url}" alt="自製 sticker">`;
     }
-    else if (m.kind === 'sticker') inner = stickerSvg(m.sticker_id);
-    else if (m.kind === 'photo') {
+    else if (m.kind === 'sticker' && !m.deleted_at) inner = stickerSvg(m.sticker_id);
+    else if (m.kind === 'photo' && !m.deleted_at) {
       const thumb = thumbUrls.get(m.id) || '';
       const isVideo = /\.(mov|mp4|m4v|webm)$/i.test(m.photo_original_path || '');
       if (isVideo && m.photo_original_path && !m.photo_deleted_at) {
@@ -551,7 +553,18 @@ async function renderChat() {
         ? '<span class="heart delivered" title="已送達">♥</span>'
         : '<span class="heart" title="未送達">♡</span>';
     }
-    const rowHtml = `<div class="msg-row ${mine ? 'mine' : 'theirs'}" data-mid="${m.id}">${heart}<div class="msg ${mine ? 'mine' : 'theirs'}">${inner}<span class="meta">${escapeHtml(nameOf(m.sender_id))} · ${time}</span></div></div>`;
+    let quote = '';
+    if (m.reply_to_id && !m.deleted_at) {
+      const q = state.messages.find((x) => x.id === m.reply_to_id);
+      const qText = !q ? '原訊息' : q.deleted_at ? '已刪除訊息'
+        : q.kind === 'text' ? q.body : q.kind === 'sticker' ? '[sticker]' : '[相片/影片]';
+      quote = `<div class="quote"><strong>${escapeHtml(q ? nameOf(q.sender_id) : '')}</strong>${escapeHtml(String(qText).slice(0, 80))}</div>`;
+    }
+    const reacts = m.reactions && !m.deleted_at
+      ? Object.values(m.reactions).filter(Boolean) : [];
+    const reactHtml = reacts.length
+      ? `<span class="reactions">${reacts.map(escapeHtml).join('')}</span>` : '';
+    const rowHtml = `<div class="msg-row ${mine ? 'mine' : 'theirs'}" data-mid="${m.id}">${heart}<div class="msg ${mine ? 'mine' : 'theirs'}">${quote}${inner}${reactHtml}<span class="meta">${escapeHtml(nameOf(m.sender_id))} · ${time}</span></div></div>`;
     rowHtmlCache.set(m.id, { sig, html: rowHtml });
     parts.push({ id: m.id, html: rowHtml });
   }
@@ -671,6 +684,18 @@ $('#chatInput').addEventListener('keydown', (e) => {
   }
 });
 
+let replyTo = null;
+function setReplyTo(m) {
+  replyTo = m;
+  const bar = $('#replyBar');
+  if (!m) { bar.hidden = true; return; }
+  const text = m.kind === 'text' ? m.body : m.kind === 'sticker' ? '[sticker]' : '[相片/影片]';
+  $('#replyBarText').textContent = `回覆 ${nameOf(m.sender_id)}：${String(text).slice(0, 60)}`;
+  bar.hidden = false;
+  $('#chatInput').focus();
+}
+$('#replyCancel').addEventListener('click', () => setReplyTo(null));
+
 $('#chatForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const input = $('#chatInput');
@@ -678,8 +703,85 @@ $('#chatForm').addEventListener('submit', async (e) => {
   if (!body) return;
   input.value = '';
   autoGrowChatInput();
-  await sendMessage({ kind: 'text', body }, body.slice(0, 80));
+  const fields = { kind: 'text', body };
+  if (replyTo) fields.reply_to_id = replyTo.id;
+  setReplyTo(null);
+  await sendMessage(fields, body.slice(0, 80));
 });
+
+
+/* 長按訊息：reaction / 回覆 / 刪除；向右拉：回覆（好似 WhatsApp） */
+const REACTION_EMOJIS = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
+function closeMsgMenu() { document.querySelector('.msg-menu')?.remove(); }
+function openMsgMenu(m, x, y) {
+  closeMsgMenu();
+  const mine = m.sender_id === state.user.id;
+  const menu = document.createElement('div');
+  menu.className = 'msg-menu';
+  menu.innerHTML = `<div class="msg-menu-reactions">${REACTION_EMOJIS.map((e) =>
+    `<button type="button" data-react="${e}">${e}</button>`).join('')}</div>
+    <button type="button" data-act="reply">↩ 回覆</button>
+    ${mine ? '<button type="button" data-act="delete" class="danger">🗑 刪除（雙方）</button>' : ''}`;
+  document.body.appendChild(menu);
+  menu.style.left = `${Math.min(x, innerWidth - 250)}px`;
+  menu.style.top = `${Math.max(70, Math.min(y - 120, innerHeight - 190))}px`;
+  menu.querySelectorAll('[data-react]').forEach((b) => b.addEventListener('click', async () => {
+    closeMsgMenu();
+    const reactions = { ...(m.reactions || {}) };
+    if (reactions[state.user.id] === b.dataset.react) delete reactions[state.user.id];
+    else reactions[state.user.id] = b.dataset.react;
+    const { error } = await state.supabase.from('messages')
+      .update({ reactions }).eq('id', m.id);
+    if (error) { toast(`Reaction 唔到：${error.message}`); return; }
+    m.reactions = reactions; rowHtmlCache.delete(m.id); await renderChat();
+  }));
+  menu.querySelector('[data-act="reply"]')?.addEventListener('click', () => {
+    closeMsgMenu(); setReplyTo(m);
+  });
+  menu.querySelector('[data-act="delete"]')?.addEventListener('click', async () => {
+    closeMsgMenu();
+    if (!confirm('喺雙方手機刪除呢句訊息？')) return;
+    const { error } = await state.supabase.from('messages')
+      .update({ deleted_at: new Date().toISOString(), body: null }).eq('id', m.id);
+    if (error) { toast(`刪唔到：${error.message}`); return; }
+    m.deleted_at = new Date().toISOString(); m.body = null;
+    rowHtmlCache.delete(m.id); await renderChat();
+  });
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.msg-menu')) closeMsgMenu();
+});
+{
+  const list = $('#chatList');
+  let pressTimer = null; let startX = 0; let startY = 0; let row = null;
+  list.addEventListener('touchstart', (e) => {
+    row = e.target.closest('.msg-row[data-mid]');
+    if (!row || row.dataset.mid.startsWith('temp-')) { row = null; return; }
+    const t = e.touches[0]; startX = t.clientX; startY = t.clientY;
+    pressTimer = setTimeout(() => {
+      const m = state.messages.find((x) => x.id === row.dataset.mid);
+      if (m && !m.deleted_at) openMsgMenu(m, startX, startY);
+    }, 450);
+  }, { passive: true });
+  list.addEventListener('touchmove', (e) => {
+    if (!row) return;
+    const t = e.touches[0];
+    const dx = t.clientX - startX; const dy = Math.abs(t.clientY - startY);
+    if (Math.abs(dx) > 12 || dy > 12) clearTimeout(pressTimer);
+    if (dx > 0 && dy < 40) row.style.transform = `translateX(${Math.min(dx, 70)}px)`;
+  }, { passive: true });
+  list.addEventListener('touchend', (e) => {
+    clearTimeout(pressTimer);
+    if (!row) return;
+    const dx = e.changedTouches[0].clientX - startX;
+    row.style.transform = '';
+    if (dx > 55) {
+      const m = state.messages.find((x) => x.id === row.dataset.mid);
+      if (m && !m.deleted_at) setReplyTo(m);
+    }
+    row = null;
+  }, { passive: true });
+}
 
 $('#stickerToggle').addEventListener('click', async () => {
   const panel = $('#stickerPanel');
@@ -1397,7 +1499,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v69）' : '通知未開啟，撳上面個掣開啟。（v69）';
+    ? '通知已開啟。（v70）' : '通知未開啟，撳上面個掣開啟。（v70）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
