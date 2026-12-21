@@ -1,5 +1,5 @@
 /* Our Journey service worker：app shell 快取 + Web Push */
-const CACHE = 'our-journey-v75';
+const CACHE = 'our-journey-v76';
 const SHELL = [
   './', './index.html', './css/styles.css', './js/app.js', './js/utils.js',
   './js/stickers.js', './js/vendor/supabase-js-2.120.1.js', './manifest.webmanifest',
@@ -81,17 +81,29 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = new URL(event.notification.data?.url || './?tab=chat', self.location.href).href;
   const tab = new URL(target).searchParams.get('tab') || 'chat';
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+  event.waitUntil((async () => {
+    // 存低要去邊個分頁；app 開住嗰陣 iOS 有時唔派 postMessage/navigate，
+    // app 返到前景嗰陣會自己嚟攞。
+    try {
+      const cache = await caches.open('our-journey-pending');
+      await cache.put('./pending-tab', new Response(JSON.stringify({ tab, at: Date.now() })));
+    } catch { /* ignore */ }
+    try { new BroadcastChannel('our-journey').postMessage({ type: 'open-tab', tab }); } catch { /* ignore */ }
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    {
       for (const client of clients) {
         if (client.url.startsWith(new URL('./', self.location.href).href) && 'focus' in client) {
           client.postMessage({ type: 'open-tab', tab });
           // iOS 有時 postMessage 會漏；直接 navigate 去聊天連結最穩陣。
-          if ('navigate' in client) return client.navigate(target).then((c) => (c || client).focus());
+          if ('navigate' in client) {
+            return client.navigate(target)
+              .then((c) => (c || client).focus())
+              .catch(() => client.focus());
+          }
           return client.focus();
         }
       }
       return self.clients.openWindow(target);
-    }),
-  );
+    }
+  })());
 });

@@ -41,7 +41,9 @@ function toast(msg) {
 
 /* ---------- 分頁切換：永遠由頂部開始 ---------- */
 let activeTab = 'home';
+const VALID_TABS = ['home', 'chat', 'calendar', 'chores', 'settings'];
 function switchTab(name) {
+  if (!VALID_TABS.includes(name)) name = 'chat';
   activeTab = name;
   $$('.tab-page').forEach((p) => { p.hidden = p.dataset.tab !== name; });
   $$('[data-tab-btn]').forEach((b) => b.classList.toggle('active', b.dataset.tabBtn === name));
@@ -115,6 +117,20 @@ syncAppHeight();
 $$('[data-tab-btn]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tabBtn)));
 $$('[data-goto]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.goto)));
 $('#headerMe').addEventListener('click', () => switchTab('settings'));
+// 通知連結帶 ?tab=calendar／chores：喺載入資料之前就揀定分頁，
+// 唔好等 loadAll 完先轉，期間閃一閃聊天畫面。
+function tabFromUrl() {
+  return new URLSearchParams(location.search).get('tab') || 'chat';
+}
+function clearTabParam() {
+  try {
+    const u = new URL(location.href);
+    if (!u.searchParams.has('tab')) return;
+    u.searchParams.delete('tab');
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+  } catch { /* ignore */ }
+}
+switchTab(tabFromUrl());
 
 /* ---------- Supabase ---------- */
 async function initSupabase() {
@@ -774,7 +790,15 @@ function autoGrowChatInput() {
   input.style.height = 'auto';
   input.style.height = `${Math.min(input.scrollHeight, 120)}px`;
 }
-$('#chatInput').addEventListener('input', autoGrowChatInput);
+$('#chatInput').addEventListener('input', () => {
+  autoGrowChatInput();
+  // 撳通知會重新載入頁面；草稿存低，唔好打到一半唔見咗。
+  try { localStorage.setItem('oj-draft', $('#chatInput').value); } catch { /* ignore */ }
+});
+try {
+  const draft = localStorage.getItem('oj-draft');
+  if (draft) { $('#chatInput').value = draft; autoGrowChatInput(); }
+} catch { /* ignore */ }
 $('#chatInput').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
@@ -782,6 +806,7 @@ $('#chatInput').addEventListener('keydown', (e) => {
     const start = input.selectionStart ?? input.value.length;
     input.setRangeText('\n', start, input.selectionEnd ?? start, 'end');
     autoGrowChatInput();
+    try { localStorage.setItem('oj-draft', input.value); } catch { /* ignore */ }
   }
 });
 
@@ -803,6 +828,7 @@ $('#chatForm').addEventListener('submit', async (e) => {
   const body = input.value.trim();
   if (!body) return;
   input.value = '';
+  try { localStorage.removeItem('oj-draft'); } catch { /* ignore */ }
   autoGrowChatInput();
   const fields = { kind: 'text', body };
   if (replyTo) fields.reply_to_id = replyTo.id;
@@ -1600,7 +1626,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v75）' : '通知未開啟，撳上面個掣開啟。（v75）';
+    ? '通知已開啟。（v76）' : '通知未開啟，撳上面個掣開啟。（v76）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -1648,7 +1674,7 @@ async function enterApp(session) {
       $('#appView').hidden = false; document.querySelector('.tab-bar').hidden = false;
       await loadAll();
       subscribeRealtime();
-      switchTab(new URLSearchParams(location.search).get('tab') || 'chat');
+      switchTab(tabFromUrl()); clearTabParam();
       return;
     }
   } catch { /* 用返正常流程 */ }
@@ -1667,7 +1693,7 @@ async function enterApp(session) {
   $('#appView').hidden = false; document.querySelector('.tab-bar').hidden=false;
   await loadAll();
   subscribeRealtime();
-  switchTab(new URLSearchParams(location.search).get('tab') || 'chat');
+  switchTab(tabFromUrl()); clearTabParam();
 }
 
 function wireAuth() {
@@ -2011,12 +2037,34 @@ $('#stickerSaveBtn').addEventListener('click', async () => {
   } catch (err) { status.textContent = `儲存失敗：${err.message}`; }
 });
 
+async function checkPendingTab() {
+  try {
+    const cache = await caches.open('our-journey-pending');
+    const res = await cache.match('./pending-tab');
+    if (!res) return;
+    const { tab, at } = await res.json();
+    await cache.delete('./pending-tab');
+    if (tab && Date.now() - at < 120000) {
+      switchTab(tab); clearTabParam(); loadAll().catch(() => {});
+    }
+  } catch { /* ignore */ }
+}
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {
-    if (e.data?.type === 'open-tab') { switchTab(e.data.tab || 'chat'); loadAll().catch(() => {}); }
+    if (e.data?.type === 'open-tab') { switchTab(e.data.tab || 'chat'); clearTabParam(); loadAll().catch(() => {}); }
     if (e.data?.type === 'push-received' && state.user) loadAll().catch(() => {});
   });
 }
+try {
+  new BroadcastChannel('our-journey').addEventListener('message', (e) => {
+    if (e.data?.type === 'open-tab') { switchTab(e.data.tab || 'chat'); loadAll().catch(() => {}); }
+  });
+} catch { /* ignore */ }
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkPendingTab();
+});
+window.addEventListener('focus', checkPendingTab);
+checkPendingTab();
 signedCacheLoad();
 try {
   const snap = localStorage.getItem('oj-chat-snapshot');
