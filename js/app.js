@@ -66,7 +66,7 @@ async function loadOlderMessages() {
     if (data.length < 100) state.noOlderMessages = true;
     const byId = new Map(state.messages.map((m) => [m.id, m]));
     for (const m of data) byId.set(m.id, m);
-    state.messages = [...byId.values()]
+    state.messages = [...byId.values()]; restoreFailedMessages(); if (false) state.messages = [...byId.values()]
       .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
     await renderChat();
     // 保持原本睇緊嘅位置，唔好彈走。
@@ -296,7 +296,7 @@ async function loadAllInner() {
   // 最新 100 條 + 已向上捲載入嘅舊訊息合併，唔好俾即時更新洗走舊嘅。
   const byId = new Map((state.messages || []).map((m) => [m.id, m]));
   for (const m of messages.data) byId.set(m.id, m);
-  state.messages = [...byId.values()]
+  state.messages = [...byId.values()]; restoreFailedMessages(); if (false) state.messages = [...byId.values()]
     .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   if (messages.data.length < 100) state.noOlderMessages = true;
   state.events = events.data;
@@ -361,7 +361,7 @@ async function refreshMessages() {
       byId.set(m.id, m);
     }
     if (!changed) return;
-    state.messages = [...byId.values()]
+    state.messages = [...byId.values()]; restoreFailedMessages(); if (false) state.messages = [...byId.values()]
       .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
     await renderChat();
     markReceipts();
@@ -515,7 +515,7 @@ async function renderChat() {
   for (const m of state.messages) {
     const sig = [m.kind, m.body, m.sticker_id, m.photo_original_path,
       m.photo_thumb_path, m.photo_deleted_at, m.delivered_at, m.read_at,
-      m.reply_to_id, m.deleted_at, JSON.stringify(m.reactions || {}),
+      m.reply_to_id, m.deleted_at, JSON.stringify(m.reactions || {}), m.failed ? 'F' : '',
       nameOf(m.sender_id)].join('|');
     const cached = rowHtmlCache.get(m.id);
     if (cached && cached.sig === sig) { parts.push({ id: m.id, html: cached.html }); continue; }
@@ -564,7 +564,9 @@ async function renderChat() {
       ? Object.values(m.reactions).filter(Boolean) : [];
     const reactHtml = reacts.length
       ? `<span class="reactions">${reacts.map(escapeHtml).join('')}</span>` : '';
-    const rowHtml = `<div class="msg-row ${mine ? 'mine' : 'theirs'}" data-mid="${m.id}">${heart}<div class="msg ${mine ? 'mine' : 'theirs'}">${quote}${inner}${reactHtml}<span class="meta">${escapeHtml(nameOf(m.sender_id))} · ${time}</span></div></div>`;
+    const failHtml = m.failed
+      ? `<button type="button" class="retry-btn" data-retry="${m.id}">⚠️ 未傳送，撳呢度重新傳送</button>` : '';
+    const rowHtml = `<div class="msg-row ${mine ? 'mine' : 'theirs'}" data-mid="${m.id}">${heart}<div class="msg ${mine ? 'mine' : 'theirs'}">${quote}${inner}${reactHtml}${failHtml}<span class="meta">${escapeHtml(nameOf(m.sender_id))} · ${time}</span></div></div>`;
     rowHtmlCache.set(m.id, { sig, html: rowHtml });
     parts.push({ id: m.id, html: rowHtml });
   }
@@ -600,6 +602,11 @@ async function renderChat() {
     try { localStorage.setItem('oj-chat-snapshot', html); } catch { /* 太大就唔存 */ }
   }, 1500);
   // 冇重畫嗰陣按鈕仲係舊嗰啲，唔好重複加 listener，唔係撳一次會觸發好多次。
+  $$('[data-retry]').forEach((btn) => {
+    if (btn.dataset.wired) return;
+    btn.dataset.wired = '1';
+    btn.addEventListener('click', () => retryMessage(btn.dataset.retry));
+  });
   $$('[data-save-photo]').forEach((btn) => {
     if (btn.dataset.wired) return;
     btn.dataset.wired = '1';
@@ -623,6 +630,50 @@ function resizeImage(file, maxSize, quality = 0.85) {
     img.onerror = reject;
     img.src = URL.createObjectURL(file);
   });
+}
+
+function saveFailedMessages() {
+  try {
+    const failed = state.messages.filter((m) => m.failed)
+      .map((m) => ({ id: m.id, kind: m.kind, body: m.body, sticker_id: m.sticker_id,
+        reply_to_id: m.reply_to_id || null, created_at: m.created_at, pushBody: m.pushBody }));
+    localStorage.setItem('oj-failed', JSON.stringify(failed));
+  } catch { /* ignore */ }
+}
+function restoreFailedMessages() {
+  try {
+    const failed = JSON.parse(localStorage.getItem('oj-failed') || '[]');
+    for (const f of failed) {
+      if (!state.messages.some((m) => m.id === f.id)) {
+        state.messages.push({ ...f, couple_id: state.couple.id, sender_id: state.user.id,
+          delivered_at: null, read_at: null, failed: true });
+      }
+    }
+    state.messages.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  } catch { /* ignore */ }
+}
+async function retryMessage(tempId) {
+  const m = state.messages.find((x) => x.id === tempId);
+  if (!m) return;
+  m.failed = false; rowHtmlCache.delete(tempId);
+  const fields = { kind: m.kind };
+  if (m.body) fields.body = m.body;
+  if (m.sticker_id) fields.sticker_id = m.sticker_id;
+  if (m.reply_to_id) fields.reply_to_id = m.reply_to_id;
+  const { data: inserted, error } = await state.supabase.from('messages').insert({
+    couple_id: state.couple.id, sender_id: state.user.id, ...fields,
+  }).select('*').single();
+  if (error) {
+    m.failed = true; rowHtmlCache.delete(tempId); saveFailedMessages();
+    await renderChat();
+    toast('都係 send 唔到，檢查網絡再撳重新傳送');
+    return;
+  }
+  state.messages = state.messages.filter((x) => x.id !== tempId);
+  if (inserted && !state.messages.some((x) => x.id === inserted.id)) state.messages.push(inserted);
+  saveFailedMessages();
+  await renderChat(); scrollChatToBottom();
+  notifyPartner(`${state.me.username} 傳訊息俾你`, m.pushBody || '有新訊息', inserted?.id);
 }
 
 async function sendMessage(fields, pushBody) {
@@ -650,9 +701,17 @@ async function sendMessage(fields, pushBody) {
     couple_id: state.couple.id, sender_id: state.user.id, ...fields,
   }).select('*').single();
   if (error) {
-    state.messages = state.messages.filter((m) => m.id !== tempId);
-    await renderChat();
-    toast(`Send 唔到：${error.message}`);
+    const m = state.messages.find((x) => x.id === tempId);
+    if (m) { m.failed = true; m.pushBody = pushBody; }
+    else if (optimistic === false) {
+      state.messages.push({ id: tempId, couple_id: state.couple.id, sender_id: state.user.id,
+        created_at: new Date().toISOString(), delivered_at: null, read_at: null,
+        ...fields, failed: true, pushBody });
+    }
+    rowHtmlCache.delete(tempId);
+    saveFailedMessages();
+    await renderChat(); scrollChatToBottom();
+    toast('未傳送到，撳訊息下面嘅掣重新傳送');
     return false;
   }
   state.messages = state.messages.filter((m) => m.id !== tempId);
@@ -1499,7 +1558,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v70）' : '通知未開啟，撳上面個掣開啟。（v70）';
+    ? '通知已開啟。（v71）' : '通知未開啟，撳上面個掣開啟。（v71）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {

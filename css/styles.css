@@ -318,3 +318,6 @@ input[type="datetime-local"]{-webkit-appearance:none;appearance:none}
  border-radius:10px;font-size:1rem}
 .msg-menu>button.danger{color:#d33}
 .msg-row{transition:transform .15s}
+
+.retry-btn{display:block;margin-top:.4rem;border:0;background:#ffe3e3;color:#c0392b;
+ border-radius:999px;padding:.35rem .7rem;font-size:.85em}
