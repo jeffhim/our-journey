@@ -79,6 +79,7 @@ let chatFirstRender = true;
 // 結果每次更新都成版重畫、啲相閃一閃重新載入。
 let lastChatHtml = null;
 let lastRowHtml = new Map();
+const rowHtmlCache = new Map();
 function scrollChatToBottom() {
   const list = $('#chatList');
   if (!list) return;
@@ -494,6 +495,11 @@ async function renderChat() {
     .filter((m) => m.kind === 'sticker' && m.sticker_id?.startsWith('custom:'))
     .map((m) => m.sticker_id.slice(7)));
   for (const m of state.messages) {
+    const sig = [m.kind, m.body, m.sticker_id, m.photo_original_path,
+      m.photo_thumb_path, m.photo_deleted_at, m.delivered_at, m.read_at,
+      nameOf(m.sender_id)].join('|');
+    const cached = rowHtmlCache.get(m.id);
+    if (cached && cached.sig === sig) { parts.push({ id: m.id, html: cached.html }); continue; }
     const mine = m.sender_id === state.user.id;
     const time = new Date(m.created_at).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' });
     let inner = '';
@@ -527,7 +533,9 @@ async function renderChat() {
         ? '<span class="heart delivered" title="已送達">♥</span>'
         : '<span class="heart" title="未送達">♡</span>';
     }
-    parts.push({ id: m.id, html: `<div class="msg-row ${mine ? 'mine' : 'theirs'}" data-mid="${m.id}">${heart}<div class="msg ${mine ? 'mine' : 'theirs'}">${inner}<span class="meta">${escapeHtml(nameOf(m.sender_id))} · ${time}</span></div></div>` });
+    const rowHtml = `<div class="msg-row ${mine ? 'mine' : 'theirs'}" data-mid="${m.id}">${heart}<div class="msg ${mine ? 'mine' : 'theirs'}">${inner}<span class="meta">${escapeHtml(nameOf(m.sender_id))} · ${time}</span></div></div>`;
+    rowHtmlCache.set(m.id, { sig, html: rowHtml });
+    parts.push({ id: m.id, html: rowHtml });
   }
   const nearBottom = chatFirstRender
     || list.scrollHeight - list.scrollTop - list.clientHeight < 160;
@@ -624,6 +632,15 @@ function autoGrowChatInput() {
   input.style.height = `${Math.min(input.scrollHeight, 120)}px`;
 }
 $('#chatInput').addEventListener('input', autoGrowChatInput);
+$('#chatInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const input = e.target;
+    const start = input.selectionStart ?? input.value.length;
+    input.setRangeText('\n', start, input.selectionEnd ?? start, 'end');
+    autoGrowChatInput();
+  }
+});
 
 $('#chatForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -1351,7 +1368,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v64）' : '通知未開啟，撳上面個掣開啟。（v64）';
+    ? '通知已開啟。（v65）' : '通知未開啟，撳上面個掣開啟。（v65）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
