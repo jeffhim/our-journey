@@ -650,9 +650,24 @@ function restoreFailedMessages() {
       }
     }
     state.messages.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    failed.forEach((f) => { if (typeof scheduleAutoRetry === 'function') scheduleAutoRetry(f.id); });
   } catch { /* ignore */ }
 }
-async function retryMessage(tempId) {
+const retryTimers = new Map();
+function scheduleAutoRetry(tempId, attempt = 0) {
+  clearTimeout(retryTimers.get(tempId));
+  const delay = Math.min(60000, 5000 * 2 ** attempt); // 5s,10s,20s,40s,60s...
+  retryTimers.set(tempId, setTimeout(async () => {
+    const m = state.messages.find((x) => x.id === tempId);
+    if (!m || !m.failed) return;
+    const ok = await retryMessage(tempId, true);
+    if (!ok) scheduleAutoRetry(tempId, attempt + 1);
+  }, delay));
+}
+window.addEventListener('online', () => {
+  state.messages.filter((m) => m.failed).forEach((m) => scheduleAutoRetry(m.id, 0));
+});
+async function retryMessage(tempId, silent = false) {
   const m = state.messages.find((x) => x.id === tempId);
   if (!m) return;
   m.failed = false; rowHtmlCache.delete(tempId);
@@ -666,14 +681,15 @@ async function retryMessage(tempId) {
   if (error) {
     m.failed = true; rowHtmlCache.delete(tempId); saveFailedMessages();
     await renderChat();
-    toast('都係 send 唔到，檢查網絡再撳重新傳送');
-    return;
+    if (!silent) toast('都係 send 唔到，會喺後面繼續自動重試');
+    return false;
   }
   state.messages = state.messages.filter((x) => x.id !== tempId);
   if (inserted && !state.messages.some((x) => x.id === inserted.id)) state.messages.push(inserted);
   saveFailedMessages();
   await renderChat(); scrollChatToBottom();
   notifyPartner(`${state.me.username} 傳訊息俾你`, m.pushBody || '有新訊息', inserted?.id);
+  return true;
 }
 
 async function sendMessage(fields, pushBody) {
@@ -711,7 +727,8 @@ async function sendMessage(fields, pushBody) {
     rowHtmlCache.delete(tempId);
     saveFailedMessages();
     await renderChat(); scrollChatToBottom();
-    toast('未傳送到，撳訊息下面嘅掣重新傳送');
+    scheduleAutoRetry(tempId);
+    toast('未傳送到，會自動重試，亦可以撳掣即刻重新傳送');
     return false;
   }
   state.messages = state.messages.filter((m) => m.id !== tempId);
@@ -1558,7 +1575,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v71）' : '通知未開啟，撳上面個掣開啟。（v71）';
+    ? '通知已開啟。（v72）' : '通知未開啟，撳上面個掣開啟。（v72）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
