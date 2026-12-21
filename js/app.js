@@ -1600,7 +1600,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v73）' : '通知未開啟，撳上面個掣開啟。（v73）';
+    ? '通知已開啟。（v74）' : '通知未開啟，撳上面個掣開啟。（v74）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -2013,7 +2013,7 @@ $('#stickerSaveBtn').addEventListener('click', async () => {
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {
-    if (e.data?.type === 'open-chat' && state.user) switchTab('chat');
+    if (e.data?.type === 'open-chat') { switchTab('chat'); loadAll().catch(() => {}); }
     if (e.data?.type === 'push-received' && state.user) loadAll().catch(() => {});
   });
 }
