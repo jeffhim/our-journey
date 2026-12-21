@@ -159,7 +159,8 @@ async function notifyPartner(title, body, messageId) {
           }
         }
       }
-      toast(`通知已交俾 Apple（${data.sent} 部機）`);
+      // 有心心表示送達就夠，唔再彈提示；其他通知先顯示。
+      if (!messageId) toast(`通知已交俾 Apple（${data.sent} 部機）`);
     }
   } catch (err) { toast(`通知 send 唔到：${err.message}`); }
 }
@@ -1396,7 +1397,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v68）' : '通知未開啟，撳上面個掣開啟。（v68）';
+    ? '通知已開啟。（v69）' : '通知未開啟，撳上面個掣開啟。（v69）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
