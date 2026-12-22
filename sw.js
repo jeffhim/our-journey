@@ -1,5 +1,5 @@
 /* Our Journey service worker：app shell 快取 + Web Push */
-const CACHE = 'our-journey-v79';
+const CACHE = 'our-journey-v80';
 const SHELL = [
   './', './index.html', './css/styles.css', './js/app.js', './js/utils.js',
   './js/stickers.js', './js/vendor/supabase-js-2.120.1.js', './manifest.webmanifest',
@@ -79,6 +79,12 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  // 撳咗一個通知入去睇，其他訊息通知一併清走。
+  event.waitUntil(
+    self.registration.getNotifications()
+      .then((list) => list.forEach((n) => n.close()))
+      .catch(() => {}),
+  );
   const target = new URL(event.notification.data?.url || './?tab=chat', self.location.href).href;
   const tab = new URL(target).searchParams.get('tab') || 'chat';
   event.waitUntil((async () => {
