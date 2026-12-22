@@ -1,5 +1,5 @@
 /* Our Journey service worker：app shell 快取 + Web Push */
-const CACHE = 'our-journey-v81';
+const CACHE = 'our-journey-v82';
 const SHELL = [
   './', './index.html', './css/styles.css', './js/app.js', './js/utils.js',
   './js/stickers.js', './js/vendor/supabase-js-2.120.1.js', './manifest.webmanifest',

@@ -326,13 +326,13 @@ input[type="datetime-local"]{-webkit-appearance:none;appearance:none}
 .msg,.msg-row{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .chat-list{overflow-x:hidden;touch-action:pan-y;overscroll-behavior-x:none}
 html,body{overflow-x:hidden;overscroll-behavior-x:none}
-.chat-search{padding:.4rem 0}
+.chat-search{padding:.4rem 0;flex:0 0 auto}
 .chat-search input{width:100%;box-sizing:border-box;border:0;border-radius:999px;
  padding:.6rem 1rem;background:#fff;font-size:1rem}
-.chat-search-results{max-height:40dvh;overflow-y:auto;background:#fff;border-radius:16px;
- padding:.4rem;margin-bottom:.5rem;box-shadow:0 4px 18px rgba(0,0,0,.12)}
+.chat-search-results{flex:0 0 auto;max-height:32dvh;overflow-y:auto;background:#fff;border-radius:16px;
+ padding:.4rem;margin-bottom:.5rem;box-shadow:0 4px 18px rgba(0,0,0,.12);color:#334155}
 .search-hit{display:block;width:100%;text-align:left;border:0;background:none;
- padding:.55rem .6rem;border-radius:10px}
+ padding:.55rem .6rem;border-radius:10px;color:#334155;font:inherit}
 .search-hit span{display:block}
 .msg-row.flash .msg{outline:3px solid #f2a7bb}
 
