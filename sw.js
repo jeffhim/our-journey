@@ -1,5 +1,5 @@
 /* Our Journey service worker：app shell 快取 + Web Push */
-const CACHE = 'our-journey-v80';
+const CACHE = 'our-journey-v81';
 const SHELL = [
   './', './index.html', './css/styles.css', './js/app.js', './js/utils.js',
   './js/stickers.js', './js/vendor/supabase-js-2.120.1.js', './manifest.webmanifest',
@@ -79,14 +79,21 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  // 撳咗一個通知入去睇，其他訊息通知一併清走。
-  event.waitUntil(
-    self.registration.getNotifications()
-      .then((list) => list.forEach((n) => n.close()))
-      .catch(() => {}),
-  );
   const target = new URL(event.notification.data?.url || './?tab=chat', self.location.href).href;
   const tab = new URL(target).searchParams.get('tab') || 'chat';
+  // 撳咗一個訊息通知入去睇，其他訊息通知一併清走；
+  // 日曆同家務提醒未睇，唔好跟住消失。
+  if (tab === 'chat') {
+    event.waitUntil(
+      self.registration.getNotifications()
+        .then((list) => list.forEach((n) => {
+          const nTab = new URL(n.data?.url || './?tab=chat', self.location.href)
+            .searchParams.get('tab') || 'chat';
+          if (nTab === 'chat') n.close();
+        }))
+        .catch(() => {}),
+    );
+  }
   event.waitUntil((async () => {
     // 存低要去邊個分頁；app 開住嗰陣 iOS 有時唔派 postMessage/navigate，
     // app 返到前景嗰陣會自己嚟攞。
