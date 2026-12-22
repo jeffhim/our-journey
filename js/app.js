@@ -1377,13 +1377,15 @@ function renderChores() {
   $('#choreOpenList').innerHTML = open.length ? open.map((c) => `<li>
       <strong>${escapeHtml(c.title)}</strong> · HK$${c.points}
       <div class="meta">${escapeHtml(nameOf(c.created_by))} 發佈${c.due_at ? ` ${c.due_at ? ` · 限期 ${formatDateTimeHK(c.due_at)}` : ''}` : ''}</div>
-      <div class="item-actions"><button class="btn btn-primary btn-small" data-complete-chore="${c.id}" type="button">我做完啦</button></div>
+      <div class="item-actions">
+        <label class="done-date">做嘅日期 <input type="date" data-done-date="${c.id}" max="${hkToday()}"></label>
+        <button class="btn btn-primary btn-small" data-complete-chore="${c.id}" type="button">我做完啦</button></div>
     </li>`).join('') : '<li class="empty">冇等緊做嘅任務</li>';
 
   $('#chorePendingList').innerHTML = pending.length ? pending.map((c) => {
     const mine = c.completed_by === state.user.id;
     return `<li class="pink"><strong>${escapeHtml(c.title)}</strong> · HK$${c.points}
-      <div class="meta">${escapeHtml(nameOf(c.completed_by))} 話做完，等對方確認</div>
+      <div class="meta">${escapeHtml(nameOf(c.completed_by))} 話 ${c.completed_at ? formatDateHK(new Date(c.completed_at)) : ''} 做完，等對方確認</div>
       ${mine ? '<div class="meta">等緊對方確認入賬</div>' : `<div class="item-actions">
         <button class="btn btn-primary btn-small" data-confirm-chore="${c.id}" type="button">確認完成，入賬</button>
         <button class="btn btn-ghost btn-small" data-reject-chore="${c.id}" type="button">未做得好，退回</button></div>`}
@@ -1394,7 +1396,7 @@ function renderChores() {
     .sort((a, b) => new Date(b.confirmed_at || b.completed_at) - new Date(a.confirmed_at || a.completed_at));
   $('#choreDoneList').innerHTML = done.length ? done.slice(0, 20).map((c) => `<li>
       <strong>${escapeHtml(c.title)}</strong> · HK$${c.points}
-      <div class="meta">${escapeHtml(nameOf(c.completed_by))} 做完 · ${formatDateHK(new Date(c.confirmed_at || c.completed_at))}</div>
+      <div class="meta">${escapeHtml(nameOf(c.completed_by))} ${c.completed_at ? formatDateHK(new Date(c.completed_at)) : ''} 做完</div>
     </li>`).join('') : '<li class="empty">未有完成記錄</li>';
 
   $$('[data-confirm-payment]').forEach((b) => b.addEventListener('click', async () => {
@@ -1427,6 +1429,7 @@ function renderChores() {
     notifyPartner('任務取消', `${state.me.username} 覺得「${c.title}」唔合理，取消咗`, null, 'chores');
     await loadAll();
   }));
+  $$('[data-done-date]').forEach((input) => { if (!input.value) input.value = hkToday(); });
   $$('[data-complete-chore]').forEach((b) => b.addEventListener('click', () => completeChore(b.dataset.completeChore)));
   $$('[data-confirm-chore]').forEach((b) => b.addEventListener('click', () => confirmChore(b.dataset.confirmChore, true)));
   $$('[data-reject-chore]').forEach((b) => b.addEventListener('click', () => confirmChore(b.dataset.rejectChore, false)));
@@ -1474,13 +1477,20 @@ $('#choreRepeat').addEventListener('change', (e) => {
   $('#choreRepeatDaysWrap').hidden = e.target.value !== 'custom';
 });
 
+function hkToday() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Hong_Kong' });
+}
 async function completeChore(id) {
   const chore = state.chores.find((c) => c.id === id);
+  const dateInput = document.querySelector(`[data-done-date="${id}"]`);
+  const doneDate = dateInput?.value || hkToday();
+  if (doneDate > hkToday()) { toast('做嘅日期唔可以係未來'); return; }
   const { error } = await state.supabase.from('chores').update({
-    status: 'pending', completed_by: state.user.id, completed_at: new Date().toISOString(),
+    status: 'pending', completed_by: state.user.id,
+    completed_at: new Date(`${doneDate}T12:00:00+08:00`).toISOString(),
   }).eq('id', id);
   if (error) { toast(error.message); return; }
-  notifyPartner('家務等確認', `${state.me.username} 做完「${chore.title}」，等你確認入賬`, null, 'chores');
+  notifyPartner('家務等確認', `${state.me.username} 做完「${chore.title}」（${doneDate} 做），等你確認入賬`, null, 'chores');
   await loadAll();
 }
 
@@ -1691,7 +1701,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v78）' : '通知未開啟，撳上面個掣開啟。（v78）';
+    ? '通知已開啟。（v79）' : '通知未開啟，撳上面個掣開啟。（v79）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {

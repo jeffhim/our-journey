@@ -335,3 +335,6 @@ html,body{overflow-x:hidden;overscroll-behavior-x:none}
  padding:.55rem .6rem;border-radius:10px}
 .search-hit span{display:block}
 .msg-row.flash .msg{outline:3px solid #f2a7bb}
+
+.done-date{display:inline-flex;align-items:center;gap:.35rem;font-size:.9em}
+.done-date input{border:1px solid #ddd;border-radius:8px;padding:.3rem .4rem;background:#fff}
