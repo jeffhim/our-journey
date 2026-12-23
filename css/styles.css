@@ -329,7 +329,7 @@ html,body{overflow-x:hidden;overscroll-behavior-x:none}
 .chat-search{padding:.4rem 0;flex:0 0 auto}
 .chat-search input{width:100%;box-sizing:border-box;border:0;border-radius:999px;
  padding:.6rem 1rem;background:#fff;font-size:1rem}
-.chat-search-results{flex:0 0 auto;max-height:32dvh;overflow-y:auto;background:#fff;border-radius:16px;
+.chat-search-results{flex:0 1 auto;min-height:4.5rem;max-height:min(32dvh,calc(var(--app-height,100dvh)*.38));overflow-y:auto;background:#fff;border-radius:16px;
  padding:.4rem;margin-bottom:.5rem;box-shadow:0 4px 18px rgba(0,0,0,.12);color:#334155}
 .search-hit{display:block;width:100%;text-align:left;border:0;background:none;
  padding:.55rem .6rem;border-radius:10px;color:#334155;font:inherit}
@@ -338,3 +338,7 @@ html,body{overflow-x:hidden;overscroll-behavior-x:none}
 
 .done-date{display:inline-flex;align-items:center;gap:.35rem;font-size:.9em}
 .done-date input{border:1px solid #ddd;border-radius:8px;padding:.3rem .4rem;background:#fff}
+
+/* v83: 回覆欄貼住輸入欄上面，唔好彈去版頂；鍵盤開住收起相片提示，搜尋結果同輸入欄唔會俾擠走 */
+.reply-bar{order:3;flex:0 0 auto}
+body.keyboard-open .tab-page[data-tab="chat"] .hint{display:none}
