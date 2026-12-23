@@ -431,7 +431,30 @@ function subscribeRealtime() {
   }
   channel.on('postgres_changes',
     { event: '*', schema: 'public', table: 'couples', filter: `id=eq.${cid}` }, reload);
+  let typingHide = null;
+  channel.on('broadcast', { event: 'typing' }, ({ payload }) => {
+    if (!payload || payload.userId === state.user.id) return;
+    const bar = $('#typingBar');
+    if (!payload.typing) { bar.hidden = true; return; }
+    bar.innerHTML = `${escapeHtml(nameOf(payload.userId))}輸入中<span class="dots"></span>`;
+    bar.hidden = false;
+    clearTimeout(typingHide);
+    typingHide = setTimeout(() => { bar.hidden = true; }, 4000);
+  });
+  state.typingChannel = channel;
   channel.subscribe();
+}
+
+let lastTypingSent = 0; let typingStopTimer = null;
+function sendTyping(typing) {
+  state.typingChannel?.send({ type: 'broadcast', event: 'typing',
+    payload: { userId: state.user.id, typing } }).catch(() => {});
+}
+function noteTyping() {
+  const now = Date.now();
+  if (now - lastTypingSent > 2000) { lastTypingSent = now; sendTyping(true); }
+  clearTimeout(typingStopTimer);
+  typingStopTimer = setTimeout(() => sendTyping(false), 3000);
 }
 
 /* ---------- 渲染 ---------- */
@@ -803,6 +826,7 @@ function autoGrowChatInput() {
 }
 $('#chatInput').addEventListener('input', () => {
   autoGrowChatInput();
+  noteTyping();
   // 撳通知會重新載入頁面；草稿存低，唔好打到一半唔見咗。
   try { localStorage.setItem('oj-draft', $('#chatInput').value); } catch { /* ignore */ }
 });
@@ -1739,7 +1763,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v84）' : '通知未開啟，撳上面個掣開啟。（v84）';
+    ? '通知已開啟。（v85）' : '通知未開啟，撳上面個掣開啟。（v85）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
