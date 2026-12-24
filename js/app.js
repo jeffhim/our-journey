@@ -1172,7 +1172,7 @@ async function fetchBlobRetry(url) {
   let lastErr;
   for (let i = 0; i < 3; i += 1) {
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) throw new Error(`下載失敗（${res.status}）`);
       return await res.blob();
     } catch (err) { lastErr = err; await new Promise((r) => setTimeout(r, 1500)); }
@@ -1187,12 +1187,14 @@ async function savePhotoToPhone(messageId) {
     if (!pending) {
       let blob; let ext; let removePaths = [m.photo_original_path];
       if (m.photo_original_path.endsWith('.ojparts')) {
-        const manifestRes = await fetch(await signedUrl('chat-photos', m.photo_original_path));
+        state.signedUrls.delete(`chat-photos/${m.photo_original_path}`);
+        const manifestRes = await fetch(await signedUrl('chat-photos', m.photo_original_path), { cache: 'no-store' });
         if (!manifestRes.ok) throw new Error(`搵唔到影片資料（${manifestRes.status}）`);
         const manifest = await manifestRes.json();
         const chunks = [];
         for (let i = 0; i < manifest.parts.length; i += 1) {
           toast(`下載緊第 ${i + 1}/${manifest.parts.length} 段…`);
+          state.signedUrls.delete(`chat-photos/${manifest.parts[i]}`);
           chunks.push(await fetchBlobRetry(await signedUrl('chat-photos', manifest.parts[i])));
         }
         blob = new Blob(chunks, { type: manifest.type });
@@ -1786,7 +1788,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v91）' : '通知未開啟，撳上面個掣開啟。（v91）';
+    ? '通知已開啟。（v92）' : '通知未開啟，撳上面個掣開啟。（v92）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
