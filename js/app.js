@@ -292,10 +292,38 @@ async function ensureRepeatRounds() {
 }
 
 let loadingAll = false;
+function saveOfflineCache() {
+  try {
+    localStorage.setItem('oj-offline', JSON.stringify({
+      at: Date.now(), profiles: state.profiles, couple: state.couple,
+      messages: state.messages.slice(-100), events: state.events,
+      chores: state.chores, payments: state.payments,
+    }));
+  } catch { /* 太大就唔存 */ }
+}
+async function restoreOfflineCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem('oj-offline') || 'null');
+    if (!c || c.couple?.id !== state.couple.id) return false;
+    state.profiles = c.profiles; state.couple = c.couple;
+    state.me = c.profiles.find((x) => x.id === state.user.id);
+    state.partner = c.profiles.find((x) => x.id !== state.user.id) || null;
+    state.messages = c.messages; state.events = c.events;
+    state.chores = c.chores; state.payments = c.payments || [];
+    state.rewards = []; state.redemptions = [];
+    await renderAll();
+    return true;
+  } catch { return false; }
+}
 async function loadAll() {
   if (loadingAll) return;
   loadingAll = true;
-  try { await loadAllInner(); } finally { loadingAll = false; }
+  try { await loadAllInner(); saveOfflineCache(); }
+  catch (err) {
+    // 冇網絡/轉網絡：用返手機入面最後一份資料，照睇到日曆同聊天。
+    if (await restoreOfflineCache()) toast('而家冇網絡，睇緊手機入面最後一份資料');
+    else throw err;
+  } finally { loadingAll = false; }
 }
 async function loadAllInner() {
   const sb = state.supabase;
@@ -1788,7 +1816,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v92）' : '通知未開啟，撳上面個掣開啟。（v92）';
+    ? '通知已開啟。（v93）' : '通知未開啟，撳上面個掣開啟。（v93）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
