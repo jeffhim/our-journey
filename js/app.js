@@ -1212,7 +1212,8 @@ async function savePhotoToPhone(messageId) {
     const file = new File([blob], `our-journey-${Date.now()}.${ext}`,
       { type: blob.type || (ext === 'jpg' ? 'image/jpeg' : `video/${ext === 'mov' ? 'quicktime' : ext}`) });
     if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file] });
+      try { await navigator.share({ files: [file] }); }
+      catch (err) { pendingSaves.delete(messageId); throw err; }
     } else {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -1785,7 +1786,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v90）' : '通知未開啟，撳上面個掣開啟。（v90）';
+    ? '通知已開啟。（v91）' : '通知未開啟，撳上面個掣開啟。（v91）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
