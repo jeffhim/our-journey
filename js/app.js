@@ -1816,7 +1816,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v93）' : '通知未開啟，撳上面個掣開啟。（v93）';
+    ? '通知已開啟。（v94）' : '通知未開啟，撳上面個掣開啟。（v94）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -1850,6 +1850,28 @@ $('#notifyBtn').addEventListener('click', async () => {
   } catch (err) { toast(`開啟通知失敗：${err.message}`); }
 });
 
+// 每次開 app 靜靜地確認 push subscription 仲有效，過期就即刻補返，
+// 唔使等到收唔到通知先知。
+async function refreshPushSubscription() {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    if (!cfg.vapidPublicKey || cfg.vapidPublicKey.includes('YOUR-')) return;
+    const registration = await navigator.serviceWorker.ready;
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(cfg.vapidPublicKey),
+      });
+    }
+    const json = subscription.toJSON();
+    await state.supabase.from('push_subscriptions').upsert({
+      user_id: state.user.id, couple_id: state.couple.id, endpoint: json.endpoint,
+      p256dh: json.keys.p256dh, auth: json.keys.auth, user_agent: navigator.userAgent,
+    }, { onConflict: 'endpoint' });
+  } catch { /* 下次開 app 再試 */ }
+}
+
 /* ---------- 登入 ---------- */
 function authMessage(msg) { $('#authMsg').textContent = msg; }
 
@@ -1863,6 +1885,7 @@ async function enterApp(session) {
       $('#authView').hidden = true;
       $('#appView').hidden = false; document.querySelector('.tab-bar').hidden = false;
       await loadAll();
+      refreshPushSubscription();
       subscribeRealtime();
       switchTab(tabFromUrl()); clearTabParam();
       return;
@@ -1882,6 +1905,7 @@ async function enterApp(session) {
   $('#authView').hidden = true;
   $('#appView').hidden = false; document.querySelector('.tab-bar').hidden=false;
   await loadAll();
+  refreshPushSubscription();
   subscribeRealtime();
   switchTab(tabFromUrl()); clearTabParam();
 }
