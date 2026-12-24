@@ -580,7 +580,7 @@ async function renderChat() {
       const isChunked = (m.photo_original_path || '').endsWith('.ojparts');
       const isVideo = isChunked || /\.(mov|mp4|m4v|webm)$/i.test(m.photo_original_path || '');
       if (isChunked && !m.photo_deleted_at) {
-        inner = `<img class="photo" src="${thumb}" alt="長影片" loading="lazy" decoding="async">
+        inner = `${thumb ? `<img class="photo" src="${thumb}" alt="長影片" loading="lazy" decoding="async">` : ''}
           <span class="meta">🎬 長影片，儲存嗰陣會自動砌返完整版</span>`;
       } else if (isVideo && m.photo_original_path && !m.photo_deleted_at) {
         const vurl = await signedUrl('chat-photos', m.photo_original_path);
@@ -1763,7 +1763,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v86）' : '通知未開啟，撳上面個掣開啟。（v86）';
+    ? '通知已開啟。（v87）' : '通知未開啟，撳上面個掣開啟。（v87）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {

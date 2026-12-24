@@ -1,5 +1,5 @@
 /* Our Journey service worker：app shell 快取 + Web Push */
-const CACHE = 'our-journey-v86';
+const CACHE = 'our-journey-v87';
 const SHELL = [
   './', './index.html', './css/styles.css', './js/app.js', './js/utils.js',
   './js/stickers.js', './js/vendor/supabase-js-2.120.1.js', './manifest.webmanifest',
@@ -22,13 +22,15 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   // Supabase 相片：快取優先，第二次開即刻顯示（連結本身有簽名保護）。
-  if (url.hostname.endsWith('.supabase.co') && url.pathname.includes('/storage/v1/object/sign/')) {
+  // 只快取相片縮圖；影片/分段檔案太大，快取會令下載失敗，唔好經 SW。
+  if (url.hostname.endsWith('.supabase.co') && url.pathname.includes('/storage/v1/object/sign/')
+      && /\.(?:jpe?g|png|webp|gif)$/i.test(url.pathname)) {
     event.respondWith(
       caches.open('our-journey-photos').then(async (cache) => {
         const hit = await cache.match(request);
         if (hit) return hit;
         const res = await fetch(request);
-        if (res.ok) cache.put(request, res.clone());
+        if (res.ok) cache.put(request, res.clone()).catch(() => {});
         return res;
       }),
     );

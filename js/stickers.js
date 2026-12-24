@@ -1,8 +1,8 @@
 // 小奶奶 sticker：跟 Muse avatar 嘅顏色同特徵
 // 淺金棕短毛、面中央闊白紋、頭頂白毛延伸成一條連續皺眉白線、
 // 頸膊一圈白毛、粉紅鼻、淺棕帶粉紅腳掌。
-const FUR = '#c99767';       // 淺金棕（avatar 主色）
-const FUR_DARK = '#a97a4e';  // 耳仔 / 陰影
+const FUR = '#e8c08d';       // 淺金棕（avatar 主色）
+const FUR_DARK = '#d3a671';  // 耳仔 / 陰影
 const WHITE = '#fffaf2';
 const PINK = '#f2a7bb';      // 鼻 / 腳掌
 const INK = '#4a3421';
