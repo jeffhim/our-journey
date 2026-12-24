@@ -1167,30 +1167,52 @@ function videoPoster(file) {
   });
 }
 
+const pendingSaves = new Map();
+async function fetchBlobRetry(url) {
+  let lastErr;
+  for (let i = 0; i < 3; i += 1) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`下載失敗（${res.status}）`);
+      return await res.blob();
+    } catch (err) { lastErr = err; await new Promise((r) => setTimeout(r, 1500)); }
+  }
+  throw lastErr;
+}
 async function savePhotoToPhone(messageId) {
   const m = state.messages.find((x) => x.id === messageId);
   if (!m?.photo_original_path) return;
   try {
-    let blob; let ext; let removePaths = [m.photo_original_path];
-    if (m.photo_original_path.endsWith('.ojparts')) {
-      const manifest = await (await fetch(await signedUrl('chat-photos', m.photo_original_path))).json();
-      const chunks = [];
-      for (let i = 0; i < manifest.parts.length; i += 1) {
-        toast(`下載緊第 ${i + 1}/${manifest.parts.length} 段…`);
-        chunks.push(await (await fetch(await signedUrl('chat-photos', manifest.parts[i]))).blob());
+    let pending = pendingSaves.get(messageId);
+    if (!pending) {
+      let blob; let ext; let removePaths = [m.photo_original_path];
+      if (m.photo_original_path.endsWith('.ojparts')) {
+        const manifestRes = await fetch(await signedUrl('chat-photos', m.photo_original_path));
+        if (!manifestRes.ok) throw new Error(`搵唔到影片資料（${manifestRes.status}）`);
+        const manifest = await manifestRes.json();
+        const chunks = [];
+        for (let i = 0; i < manifest.parts.length; i += 1) {
+          toast(`下載緊第 ${i + 1}/${manifest.parts.length} 段…`);
+          chunks.push(await fetchBlobRetry(await signedUrl('chat-photos', manifest.parts[i])));
+        }
+        blob = new Blob(chunks, { type: manifest.type });
+        ext = manifest.ext;
+        removePaths = [m.photo_original_path, ...manifest.parts];
+      } else {
+        blob = await fetchBlobRetry(await signedUrl('chat-photos', m.photo_original_path));
+        ext = (m.photo_original_path.split('.').pop() || 'jpg').toLowerCase();
       }
-      blob = new Blob(chunks, { type: manifest.type });
-      ext = manifest.ext;
-      removePaths = [m.photo_original_path, ...manifest.parts];
-    } else {
-      const url = await signedUrl('chat-photos', m.photo_original_path);
-      blob = await (await fetch(url)).blob();
-      ext = (m.photo_original_path.split('.').pop() || 'jpg').toLowerCase();
+      pending = { blob, ext, removePaths };
+      pendingSaves.set(messageId, pending);
+      // 下載耐咗，iOS 唔俾直接彈分享；要用戶再撳一次先彈到。
+      toast('下載好啦，再撳一次「儲存落我手機」揀儲存影像');
+      return;
     }
+    const { blob, ext, removePaths } = pending;
     const file = new File([blob], `our-journey-${Date.now()}.${ext}`,
       { type: blob.type || (ext === 'jpg' ? 'image/jpeg' : `video/${ext === 'mov' ? 'quicktime' : ext}`) });
     if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file] }); // iPhone：揀「儲存影像」入相簿
+      await navigator.share({ files: [file] });
     } else {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -1198,7 +1220,7 @@ async function savePhotoToPhone(messageId) {
       a.click();
       URL.revokeObjectURL(a.href);
     }
-    // 儲存完成：刪雲端原圖，只留縮圖（慳 1 GB 免費空間）
+    pendingSaves.delete(messageId);
     await state.supabase.storage.from('chat-photos').remove(removePaths);
     const { error } = await state.supabase.from('messages')
       .update({ photo_saved_at: new Date().toISOString(), photo_deleted_at: new Date().toISOString() })
@@ -1763,7 +1785,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v89）' : '通知未開啟，撳上面個掣開啟。（v89）';
+    ? '通知已開啟。（v90）' : '通知未開啟，撳上面個掣開啟。（v90）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
