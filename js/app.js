@@ -568,7 +568,9 @@ async function renderChat() {
     const time = new Date(m.created_at).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' });
     let inner = '';
     if (m.deleted_at) inner = '<span class="deleted-msg">🚫 已刪除訊息</span>';
-    else if (m.kind === 'text') inner = escapeHtml(m.body);
+    else if (m.kind === 'text') inner = escapeHtml(m.body).replace(
+      /(https?:\/\/[^\s<]+)/g,
+      (url) => `<a href="${url.replace(/&amp;/g, '&')}" target="_blank" rel="noopener noreferrer">${url}</a>`);
     else if (m.kind === 'sticker' && !m.deleted_at && m.sticker_id?.startsWith('custom:')) {
       const url = await signedUrl('chat-photos', m.sticker_id.slice(7));
       inner = `<img class="custom-sticker" src="${url}" alt="自製 sticker">`;
@@ -1776,7 +1778,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v101）' : '通知未開啟，撳上面個掣開啟。（v101）';
+    ? '通知已開啟。（v102）' : '通知未開啟，撳上面個掣開啟。（v102）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
