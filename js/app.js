@@ -1029,14 +1029,17 @@ async function renderStickerPanel() {
   let html = `<div class="sticker-panel-head"><h4>Sticker</h4>
     <button type="button" class="sticker-gear" id="stickerGear" aria-label="管理 package">⚙️</button></div>
     <div id="stickerPackListView" hidden>
-      <button type="button" class="pack-row" data-pack-jump="小奶奶"><span>小奶奶</span><span>${STICKERS.length} 個</span></button>
+      ${[...new Set(STICKERS.map((x) => x.pack || '小奶奶'))].map((name) =>
+        `<button type="button" class="pack-row" data-pack-jump="${name}"><span>${name}</span><span>${STICKERS.filter((x) => (x.pack || '小奶奶') === name).length} 個</span></button>`).join('')}
       ${[...packs].map(([name, items]) =>
         `<button type="button" class="pack-row" data-pack-jump="${escapeHtml(name)}"><span>${escapeHtml(name)}</span><span>${items.length} 個</span></button>`).join('')}
     </div>
-    <h4 data-pack-head="小奶奶">小奶奶</h4><div class="sticker-grid">`
-    + STICKERS.map((s) =>
-      `<button type="button" data-sticker="${s.id}">${stickerSvg(s.id)}<small>${s.label}</small></button>`).join('')
-    + '</div>';
+    `
+    + [...new Set(STICKERS.map((x) => x.pack || '小奶奶'))].map((name) =>
+      `<h4 data-pack-head="${name}">${name}</h4><div class="sticker-grid">`
+      + STICKERS.filter((x) => (x.pack || '小奶奶') === name).map((s) =>
+        `<button type="button" data-sticker="${s.id}">${stickerSvg(s.id)}<small>${s.label}</small></button>`).join('')
+      + '</div>').join('');
   for (const [pack, items] of packs) {
     const cells = await Promise.all(items.map(async (c) => {
       const url = await signedUrl('chat-photos', c.path);
@@ -1778,7 +1781,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v104）' : '通知未開啟，撳上面個掣開啟。（v104）';
+    ? '通知已開啟。（v105）' : '通知未開啟，撳上面個掣開啟。（v105）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
