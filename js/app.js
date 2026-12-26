@@ -1776,7 +1776,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v99）' : '通知未開啟，撳上面個掣開啟。（v99）';
+    ? '通知已開啟。（v100）' : '通知未開啟，撳上面個掣開啟。（v100）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -2238,6 +2238,10 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) checkPendingTab();
 });
 window.addEventListener('focus', checkPendingTab);
+window.addEventListener('pageshow', checkPendingTab);
+// iOS 撳通知返前景嗰下，visibilitychange 可能早過 SW 寫低目標分頁；
+// 定時兜底檢查，確保跳得去啱嘅分頁。
+setInterval(() => { if (!document.hidden && state.user) checkPendingTab(); }, 2000);
 checkPendingTab();
 signedCacheLoad();
 try {
