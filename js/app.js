@@ -1776,7 +1776,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v100）' : '通知未開啟，撳上面個掣開啟。（v100）';
+    ? '通知已開啟。（v101）' : '通知未開啟，撳上面個掣開啟。（v101）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -2243,6 +2243,9 @@ window.addEventListener('pageshow', checkPendingTab);
 // 定時兜底檢查，確保跳得去啱嘅分頁。
 setInterval(() => { if (!document.hidden && state.user) checkPendingTab(); }, 2000);
 checkPendingTab();
+document.addEventListener('contextmenu', (e) => {
+  if (e.target.closest('.chat-list,.msg-menu')) e.preventDefault();
+});
 signedCacheLoad();
 try {
   const snap = localStorage.getItem('oj-chat-snapshot');

@@ -353,3 +353,6 @@ body.keyboard-open .tab-page[data-tab="chat"] .hint{display:none}
 
 .header-search{flex:0 0 auto;font-size:1.15rem}
 .sticker-label{display:block;text-align:center;font-weight:700;margin-top:.15rem}
+
+.chat-list,.chat-list *,.msg-menu,.msg-menu *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
+input,textarea{-webkit-user-select:text;user-select:text}
