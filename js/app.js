@@ -122,7 +122,8 @@ document.addEventListener('focusout', () => setTimeout(syncAppHeight, 80));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncAppHeight(); });
 setInterval(syncAppHeight, 1500);
 syncAppHeight();
-$$('[data-tab-btn]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tabBtn)));
+let userChoseTab = false;
+$$('[data-tab-btn]').forEach((b) => b.addEventListener('click', () => { userChoseTab = true; switchTab(b.dataset.tabBtn); }));
 $$('[data-goto]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.goto)));
 $('#headerMe').addEventListener('click', () => switchTab('settings'));
 // 通知連結帶 ?tab=calendar／chores：喺載入資料之前就揀定分頁，
@@ -1775,7 +1776,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v98）' : '通知未開啟，撳上面個掣開啟。（v98）';
+    ? '通知已開啟。（v99）' : '通知未開啟，撳上面個掣開啟。（v99）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -1846,7 +1847,7 @@ async function enterApp(session) {
       await loadAll();
       refreshPushSubscription();
       subscribeRealtime();
-      switchTab(tabFromUrl()); clearTabParam();
+      if (!userChoseTab) switchTab(tabFromUrl()); clearTabParam();
       return;
     }
   } catch { /* 用返正常流程 */ }
@@ -1866,7 +1867,7 @@ async function enterApp(session) {
   await loadAll();
   refreshPushSubscription();
   subscribeRealtime();
-  switchTab(tabFromUrl()); clearTabParam();
+  if (!userChoseTab) switchTab(tabFromUrl()); clearTabParam();
 }
 
 function wireAuth() {
