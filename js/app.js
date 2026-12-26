@@ -572,7 +572,10 @@ async function renderChat() {
       const url = await signedUrl('chat-photos', m.sticker_id.slice(7));
       inner = `<img class="custom-sticker" src="${url}" alt="自製 sticker">`;
     }
-    else if (m.kind === 'sticker' && !m.deleted_at) inner = stickerSvg(m.sticker_id);
+    else if (m.kind === 'sticker' && !m.deleted_at) {
+      const label = STICKERS.find((x) => x.id === m.sticker_id)?.label;
+      inner = stickerSvg(m.sticker_id) + (label ? `<span class="sticker-label">${escapeHtml(label)}</span>` : '');
+    }
     else if (m.kind === 'photo' && !m.deleted_at) {
       const thumb = thumbUrls.get(m.id) || '';
       const isChunked = (m.photo_original_path || '').endsWith('.ojparts');
@@ -952,6 +955,7 @@ document.addEventListener('click', (e) => {
 
 /* 搜尋聊天記錄 */
 $('#chatSearchToggle').addEventListener('click', () => {
+  switchTab('chat');
   const bar = $('#chatSearchBar');
   bar.hidden = !bar.hidden;
   if (!bar.hidden) $('#chatSearchInput').focus();
@@ -1771,7 +1775,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v97）' : '通知未開啟，撳上面個掣開啟。（v97）';
+    ? '通知已開啟。（v98）' : '通知未開啟，撳上面個掣開啟。（v98）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {

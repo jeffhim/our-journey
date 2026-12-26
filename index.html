@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=88">
+<link rel="stylesheet" href="css/styles.css?v=98">
 <script src="config.js" onerror="window.__ojConfigMissing=true"></script>
 </head>
 <body>
@@ -68,6 +68,7 @@ try {
       <h1>Our Journey</h1>
       <p class="subtitle">小謙與小亂嘅秘密空間</p>
     </div>
+    <button type="button" id="chatSearchToggle" class="icon-btn header-search" aria-label="搜尋聊天">🔍</button>
     <button id="headerMe" class="header-me" type="button" aria-label="去設定">
       <img id="headerMeAvatar" alt="">
       <span id="headerMeName"></span>
@@ -112,9 +113,8 @@ try {
       <div id="typingBar" class="typing-bar" hidden></div>
       <div id="replyBar" class="reply-bar" hidden><span id="replyBarText"></span><button type="button" id="replyCancel" aria-label="取消回覆">×</button></div>
       <form id="chatForm" class="chat-form">
-        <button type="button" id="chatSearchToggle" class="icon-btn" aria-label="搜尋">🔍</button>
         <button type="button" id="stickerToggle" class="icon-btn" aria-label="Sticker">☺</button>
-        <label class="icon-btn" aria-label="Send 相">▣
+        <label class="icon-btn" aria-label="Send 相或者影片">📷
           <input id="chatPhotoInput" type="file" accept="image/*,video/*" hidden>
         </label>
         <textarea id="chatInput" rows="1" enterkeyhint="enter" placeholder="打啲嘢俾佢…" autocomplete="off"></textarea>
@@ -298,7 +298,7 @@ try {
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=97"></script>
+<script type="module" src="js/app.js?v=98"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
   <div id="stickerStage">
