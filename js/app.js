@@ -231,6 +231,16 @@ async function signedUrlsBatch(bucket, paths) {
   return new Map(paths.map((path) => [path, state.signedUrls.get(`${bucket}/${path}`) || '']));
 }
 
+function scheduledDates(c) {
+  if (!c.repeat || !c.due_at) return [];
+  const dates = []; let due = new Date(c.due_at);
+  const endToday = new Date(); endToday.setHours(23, 59, 59, 999);
+  while (due <= endToday && dates.length < 31) { dates.push(new Date(due)); due = advanceRepeat(due, c.repeat); }
+  return dates.length ? dates : [new Date(c.due_at)];
+}
+function dateValue(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 function advanceRepeat(date, repeat) {
   const next = new Date(date);
   if (repeat === 'daily') next.setDate(next.getDate() + 1);
@@ -246,51 +256,7 @@ function advanceRepeat(date, repeat) {
 let ensuringRounds = false;
 /* 重複任務過咗期未確認：漏咗嘅每一輪補返出嚟（一次性，逐輪確認），
    主任務限期自動推到下一輪，唔會塞住。 */
-async function ensureRepeatRounds() {
-  if (ensuringRounds) return;
-  const now = new Date();
-  const overdue = (state.chores || []).filter((c) =>
-    c.status === 'open' && c.repeat && c.due_at && new Date(c.due_at) < now);
-  if (!overdue.length) return;
-  ensuringRounds = true;
-  try {
-    for (const chore of overdue) {
-      let due = new Date(chore.due_at);
-      const missed = [];
-      while (due < now && missed.length < 31) {
-        missed.push(new Date(due));
-        due = advanceRepeat(due, chore.repeat);
-      }
-      if (!missed.length) continue;
-      const rows = missed
-        .filter((d) => !state.chores.some((c) =>
-          c.title === chore.title && !c.repeat && c.due_at
-          && new Date(c.due_at).getTime() === d.getTime()))
-        .map((d) => ({
-          couple_id: state.couple.id, title: chore.title, points: chore.points,
-          due_at: d.toISOString(), repeat: null,
-          status: 'open', created_by: chore.created_by,
-        }));
-      /* 先用舊限期做條件「認領」主任務：兩部機同時開 app，
-         只有一部認領成功去補輪次，另一部唔會重複補。 */
-      const { data: claimed, error: claimError } = await state.supabase
-        .from('chores').update({ due_at: due.toISOString() })
-        .eq('id', chore.id).eq('due_at', chore.due_at).select('id');
-      if (claimError || !claimed?.length) continue;
-      if (rows.length) {
-        const { error: insertError } = await state.supabase.from('chores').insert(rows);
-        if (insertError) {
-          /* 補唔到就還原限期，下次開 app 再試，唔好唔見咗漏咗嘅輪次。 */
-          await state.supabase.from('chores').update({ due_at: chore.due_at })
-            .eq('id', chore.id).eq('due_at', due.toISOString());
-        }
-      }
-    }
-    const { data } = await state.supabase.from('chores').select('*')
-      .eq('couple_id', state.couple.id).order('created_at', { ascending: false });
-    if (data) state.chores = data;
-  } catch { /* 下次再試 */ } finally { ensuringRounds = false; }
-}
+async function ensureRepeatRounds() { /* 重複任務唔補出副本，漏咗嘅日期喺任務入面揀返 */ }
 
 let loadingAll = false;
 function saveOfflineCache() {
@@ -1473,7 +1439,8 @@ function renderChores() {
       </li>`).join('')
     : '<li class="empty">未有找數記錄</li>';
   const proposed = state.chores.filter((c) => c.status === 'proposed');
-  const open = state.chores.filter((c) => c.status === 'open');
+  const openAll = state.chores.filter((c) => c.status === 'open');
+  const open = openAll.filter((c) => c.repeat || !openAll.some((r) => r.repeat && r.title === c.title));
   const pending = state.chores.filter((c) => c.status === 'pending');
   const waitingMe = pending.filter((c) => c.completed_by !== state.user.id).length
     + proposed.filter((c) => c.created_by !== state.user.id).length
@@ -1497,7 +1464,9 @@ function renderChores() {
       <strong>${escapeHtml(c.title)}</strong> · HK$${c.points}
       <div class="meta">${escapeHtml(nameOf(c.created_by))} 發佈${c.due_at ? ` ${c.due_at ? ` · 限期 ${formatDateTimeHK(c.due_at)}` : ''}` : ''}</div>
       <div class="item-actions">
-        <label class="done-date">做嘅日期 <input type="date" data-done-date="${c.id}" max="${hkToday()}"></label>
+        ${c.repeat && c.due_at
+          ? `<label class="done-date">邊日做嘅 <select data-done-date="${c.id}">${scheduledDates(c).map((d, i, arr) => `<option value="${dateValue(d)}"${i === arr.length - 1 ? ' selected' : ''}>${formatDateHK(d)}${dateValue(d) < hkToday() ? '（未做）' : ''}</option>`).join('')}</select></label>`
+          : `<label class="done-date">做嘅日期 <input type="date" data-done-date="${c.id}" max="${hkToday()}"></label>`}
         <button class="btn btn-primary btn-small" data-complete-chore="${c.id}" type="button">我做完啦</button></div>
     </li>`).join('') : '<li class="empty">冇等緊做嘅任務</li>';
 
@@ -1548,7 +1517,7 @@ function renderChores() {
     notifyPartner('任務取消', `${state.me.username} 覺得「${c.title}」唔合理，取消咗`, null, 'chores');
     await loadAll();
   }));
-  $$('[data-done-date]').forEach((input) => { if (!input.value) input.value = hkToday(); });
+  $$('input[data-done-date]').forEach((input) => { if (!input.value) input.value = hkToday(); });
   $$('[data-complete-chore]').forEach((b) => b.addEventListener('click', () => completeChore(b.dataset.completeChore)));
   $$('[data-confirm-chore]').forEach((b) => b.addEventListener('click', () => confirmChore(b.dataset.confirmChore, true)));
   $$('[data-reject-chore]').forEach((b) => b.addEventListener('click', () => confirmChore(b.dataset.rejectChore, false)));
@@ -1624,35 +1593,17 @@ async function confirmChore(id, ok) {
   if (error) { toast(error.message); return; }
   if (!updated?.length) { await loadAll(); return; }
   if (ok && chore.repeat) {
-    // 遲確認：漏咗嘅每一輪補返出嚟逐輪確認，主任務開下一輪。
-    // 冇期限就照開下一輪（唔加期限），重複唔會斷。
-    const rows = [];
+    let nextDue = null;
     if (chore.due_at) {
-      const now = new Date();
-      let due = advanceRepeat(chore.due_at, chore.repeat);
-      let guard = 0;
-      while (due < now && guard < 31) {
-        rows.push({
-          couple_id: state.couple.id, title: chore.title, points: chore.points,
-          due_at: due.toISOString(), repeat: null,
-          status: 'open', created_by: chore.created_by,
-        });
-        due = advanceRepeat(due, chore.repeat);
-        guard += 1;
-      }
-      rows.push({
-        couple_id: state.couple.id, title: chore.title, points: chore.points,
-        due_at: due.toISOString(), repeat: chore.repeat,
-        status: 'open', created_by: chore.created_by,
-      });
-    } else {
-      rows.push({
-        couple_id: state.couple.id, title: chore.title, points: chore.points,
-        due_at: null, repeat: chore.repeat,
-        status: 'open', created_by: chore.created_by,
-      });
+      const base = new Date(chore.completed_at || chore.due_at);
+      const dueTime = new Date(chore.due_at);
+      base.setHours(dueTime.getHours(), dueTime.getMinutes(), 0, 0);
+      nextDue = advanceRepeat(base, chore.repeat).toISOString();
     }
-    await state.supabase.from('chores').insert(rows);
+    await state.supabase.from('chores').insert({
+      couple_id: state.couple.id, title: chore.title, points: chore.points,
+      due_at: nextDue, repeat: chore.repeat, status: 'open', created_by: chore.created_by,
+    });
   }
   notifyPartner(ok ? '金額入賬' : '任務退回',
     ok ? `「${chore.title}」確認完成，${nameOf(chore.completed_by)} +HK$${chore.points}` : `「${chore.title}」俾退回，要再做過`, null, 'chores');
@@ -1820,7 +1771,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v96）' : '通知未開啟，撳上面個掣開啟。（v96）';
+    ? '通知已開啟。（v97）' : '通知未開啟，撳上面個掣開啟。（v97）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
