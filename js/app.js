@@ -44,6 +44,7 @@ let activeTab = 'home';
 const VALID_TABS = ['home', 'chat', 'calendar', 'chores', 'settings'];
 function switchTab(name) {
   if (!VALID_TABS.includes(name)) name = 'chat';
+  if ((name === 'chores' || name === 'calendar') && state.user && state.couple) loadAll().catch(() => {});
   activeTab = name;
   $$('.tab-page').forEach((p) => { p.hidden = p.dataset.tab !== name; });
   $$('[data-tab-btn]').forEach((b) => b.classList.toggle('active', b.dataset.tabBtn === name));
@@ -318,8 +319,11 @@ async function restoreOfflineCache() {
 async function loadAll() {
   if (loadingAll) return;
   loadingAll = true;
-  try { await loadAllInner(); saveOfflineCache(); }
-  catch (err) {
+  try {
+    await Promise.race([loadAllInner(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('載入逾時')), 15000))]);
+    saveOfflineCache();
+  } catch (err) {
     // 冇網絡/轉網絡：用返手機入面最後一份資料，照睇到日曆同聊天。
     if (await restoreOfflineCache()) toast('而家冇網絡，睇緊手機入面最後一份資料');
     else throw err;
@@ -1816,7 +1820,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v94）' : '通知未開啟，撳上面個掣開啟。（v94）';
+    ? '通知已開啟。（v95）' : '通知未開啟，撳上面個掣開啟。（v95）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
