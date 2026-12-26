@@ -356,3 +356,6 @@ body.keyboard-open .tab-page[data-tab="chat"] .hint{display:none}
 
 .chat-list,.chat-list *,.msg-menu,.msg-menu *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
 input,textarea{-webkit-user-select:text;user-select:text}
+
+.done-date{display:inline-flex;align-items:center;gap:.4rem;white-space:nowrap}
+.done-date input,.done-date select{width:9.5rem;box-sizing:border-box}

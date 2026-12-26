@@ -1472,7 +1472,7 @@ function renderChores() {
       <div class="meta">${escapeHtml(nameOf(c.created_by))} 發佈${c.due_at ? ` ${c.due_at ? ` · 限期 ${formatDateTimeHK(c.due_at)}` : ''}` : ''}</div>
       <div class="item-actions">
         ${c.repeat && c.due_at
-          ? `<label class="done-date">邊日做嘅 <select data-done-date="${c.id}">${scheduledDates(c).map((d, i, arr) => `<option value="${dateValue(d)}"${i === arr.length - 1 ? ' selected' : ''}>${formatDateHK(d)}${dateValue(d) < hkToday() ? '（未做）' : ''}</option>`).join('')}</select></label>`
+          ? `<label class="done-date">做嘅日期 <select data-done-date="${c.id}">${scheduledDates(c).map((d, i, arr) => `<option value="${dateValue(d)}"${i === arr.length - 1 ? ' selected' : ''}>${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}${dateValue(d) < hkToday() ? '（未做）' : ''}</option>`).join('')}</select></label>`
           : `<label class="done-date">做嘅日期 <input type="date" data-done-date="${c.id}" max="${hkToday()}"></label>`}
         <button class="btn btn-primary btn-small" data-complete-chore="${c.id}" type="button">我做完啦</button></div>
     </li>`).join('') : '<li class="empty">冇等緊做嘅任務</li>';
@@ -1778,7 +1778,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v102）' : '通知未開啟，撳上面個掣開啟。（v102）';
+    ? '通知已開啟。（v103）' : '通知未開啟，撳上面個掣開啟。（v103）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
