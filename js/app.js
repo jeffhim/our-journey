@@ -1314,7 +1314,7 @@ function renderCalendar() {
     renderCalendar();
   }));
 
-  const sel = state.calSelected;
+  const sel = new Date(state.calSelected); sel.setHours(0, 0, 0, 0);
   $('#calDayTitle').textContent = `${formatDateHK(sel)}嘅活動`;
   const dayOcc = expandEvents(filteredEvents(), sel, new Date(sel.getTime() + 86399999))
     .filter((o) => o.start <= new Date(sel.getTime() + 86399999) && o.end >= sel);
@@ -1820,7 +1820,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v95）' : '通知未開啟，撳上面個掣開啟。（v95）';
+    ? '通知已開啟。（v96）' : '通知未開啟，撳上面個掣開啟。（v96）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
