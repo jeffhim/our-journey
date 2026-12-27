@@ -3,7 +3,7 @@ import {
   formatDateTimeHK, toLocalInputValue, expandEvents, computePoints,
   escapeHtml, urlBase64ToUint8Array,
 } from './utils.js';
-import { STICKERS, stickerSvg } from './stickers.js?v=109';
+import { STICKERS, stickerSvg } from './stickers.js?v=110';
 
 // 必須喺建立 Supabase client 之前記低：client 處理 recovery 連結後
 // 可能清走網址 hash，之後再讀 location.hash 就會錯過重設密碼狀態。
@@ -1518,9 +1518,8 @@ function renderChores() {
         ${c.repeat && c.due_at
           ? `<label class="done-date">做嘅日期 <select data-done-date="${c.id}">${scheduledDates(c).map((d, i, arr) => `<option value="${dateValue(d)}"${i === arr.length - 1 ? ' selected' : ''}>${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}${dateValue(d) < hkToday() ? '（未做）' : ''}</option>`).join('')}</select></label>`
           : `<label class="done-date">做嘅日期 <input type="date" data-done-date="${c.id}" max="${hkToday()}"></label>`}
-        ${doneTodayTitles.has(c.title)
-          ? '<span class="meta">今日已經做咗 ✅</span>'
-          : `<button class="btn btn-primary btn-small" data-complete-chore="${c.id}" type="button">我做完啦</button>`}</div>
+        ${doneTodayTitles.has(c.title) ? '<span class="meta">今日已經做咗 ✅</span>' : ''}
+        <button class="btn btn-primary btn-small" data-complete-chore="${c.id}" type="button">我做完啦</button></div>
     </li>`).join('') : '<li class="empty">冇等緊做嘅任務</li>';
 
   $('#chorePendingList').innerHTML = pending.length ? pending.map((c) => {
@@ -1829,7 +1828,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v109）' : '通知未開啟，撳上面個掣開啟。（v109）';
+    ? '通知已開啟。（v110）' : '通知未開啟，撳上面個掣開啟。（v110）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
