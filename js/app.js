@@ -27,7 +27,7 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const state = {
   supabase: null, user: null, me: null, partner: null, couple: null,
   profiles: [], messages: [], events: [], chores: [], rewards: [], redemptions: [], payments: [],
-  signedUrls: new Map(),
+  signedUrls: new Map(), signedExp: new Map(),
   calCursor: new Date(), calSelected: new Date(), calFilter: 'all',
   eventOwner: 'together', editingEventId: null,
 };
@@ -193,39 +193,40 @@ async function notifyPartner(title, body, messageId, tab = 'chat') {
 const SIGNED_TTL = 7 * 24 * 3600;
 function signedCacheLoad() {
   try {
-    const raw = JSON.parse(localStorage.getItem('oj-signed') || '{}');
+    const raw = JSON.parse(localStorage.getItem('oj-signed2') || '{}');
     const now = Date.now();
     for (const [key, entry] of Object.entries(raw)) {
-      if (entry.exp > now) state.signedUrls.set(key, entry.url);
+      if (entry.exp > now) { state.signedUrls.set(key, entry.url); state.signedExp.set(key, entry.exp); }
     }
   } catch { /* ignore */ }
 }
 function signedCacheSave() {
   try {
     const out = {};
-    const exp = Date.now() + (SIGNED_TTL - 3600) * 1000;
-    for (const [key, url] of state.signedUrls) out[key] = { url, exp };
-    localStorage.setItem('oj-signed', JSON.stringify(out));
+    for (const [key, url] of state.signedUrls) {
+      out[key] = { url, exp: state.signedExp.get(key) || 0 };
+    }
+    localStorage.setItem('oj-signed2', JSON.stringify(out));
   } catch { /* ignore */ }
 }
 async function signedUrl(bucket, path) {
   if (!path) return '';
   const key = `${bucket}/${path}`;
-  if (state.signedUrls.has(key)) return state.signedUrls.get(key);
+  if (state.signedUrls.has(key) && (state.signedExp.get(key) || 0) > Date.now()) return state.signedUrls.get(key);
   const { data } = await state.supabase.storage.from(bucket)
     .createSignedUrl(path, SIGNED_TTL);
   const url = data?.signedUrl || '';
-  if (url) { state.signedUrls.set(key, url); signedCacheSave(); }
+  if (url) { state.signedUrls.set(key, url); state.signedExp.set(key, Date.now() + (SIGNED_TTL - 3600) * 1000); signedCacheSave(); }
   return url;
 }
 async function signedUrlsBatch(bucket, paths) {
   const missing = [...new Set(paths.filter(Boolean))]
-    .filter((path) => !state.signedUrls.has(`${bucket}/${path}`));
+    .filter((path) => !state.signedUrls.has(`${bucket}/${path}`) || (state.signedExp.get(`${bucket}/${path}`) || 0) <= Date.now());
   if (missing.length) {
     const { data } = await state.supabase.storage.from(bucket)
       .createSignedUrls(missing, SIGNED_TTL);
     for (const item of data || []) {
-      if (item.signedUrl) state.signedUrls.set(`${bucket}/${item.path}`, item.signedUrl);
+      if (item.signedUrl) { state.signedUrls.set(`${bucket}/${item.path}`, item.signedUrl); state.signedExp.set(`${bucket}/${item.path}`, Date.now() + (SIGNED_TTL - 3600) * 1000); }
     }
     signedCacheSave();
   }
@@ -1818,7 +1819,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v107）' : '通知未開啟，撳上面個掣開啟。（v107）';
+    ? '通知已開啟。（v108）' : '通知未開啟，撳上面個掣開啟。（v108）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -2288,6 +2289,12 @@ checkPendingTab();
 document.addEventListener('contextmenu', (e) => {
   if (e.target.closest('.chat-list,.msg-menu')) e.preventDefault();
 });
+try {
+  if (!localStorage.getItem('oj-cache-v108')) {
+    localStorage.removeItem('oj-signed'); localStorage.removeItem('oj-bg');
+    localStorage.setItem('oj-cache-v108', '1');
+  }
+} catch { /* ignore */ }
 signedCacheLoad();
 try {
   const snap = localStorage.getItem('oj-chat-snapshot');
