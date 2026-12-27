@@ -257,7 +257,43 @@ function advanceRepeat(date, repeat) {
 let ensuringRounds = false;
 /* 重複任務過咗期未確認：漏咗嘅每一輪補返出嚟（一次性，逐輪確認），
    主任務限期自動推到下一輪，唔會塞住。 */
-async function ensureRepeatRounds() { /* 重複任務唔補出副本，漏咗嘅日期喺任務入面揀返 */ }
+async function ensureRepeatRounds() {
+  /* 自我修復：重複任務確認後下一輪開唔到（例如網絡問題）就會唔見。
+     搵最近確認咗、但冇下一輪（open/pending/proposed 同名）嘅重複任務，補返下一輪。 */
+  if (ensuringRounds || !state.chores) return;
+  const alive = new Set(state.chores
+    .filter((c) => ['open', 'pending', 'proposed'].includes(c.status) && c.repeat)
+    .map((c) => c.title));
+  const latest = new Map();
+  for (const c of state.chores) {
+    if (c.status !== 'confirmed' || !c.repeat || alive.has(c.title)) continue;
+    const prev = latest.get(c.title);
+    if (!prev || new Date(c.confirmed_at || c.completed_at) > new Date(prev.confirmed_at || prev.completed_at)) {
+      latest.set(c.title, c);
+    }
+  }
+  if (!latest.size) return;
+  ensuringRounds = true;
+  try {
+    for (const c of latest.values()) {
+      let nextDue = null;
+      if (c.due_at) {
+        const base = new Date(c.completed_at || c.due_at);
+        const dueTime = new Date(c.due_at);
+        base.setHours(dueTime.getHours(), dueTime.getMinutes(), 0, 0);
+        nextDue = advanceRepeat(base, c.repeat).toISOString();
+      }
+      const { error } = await state.supabase.from('chores').insert({
+        couple_id: state.couple.id, title: c.title, points: c.points,
+        due_at: nextDue, repeat: c.repeat, status: 'open', created_by: c.created_by,
+      });
+      if (error) { toast(`補返「${c.title}」下一輪失敗：${error.message}`); }
+    }
+    const { data } = await state.supabase.from('chores').select('*')
+      .eq('couple_id', state.couple.id).order('created_at', { ascending: false });
+    if (data) state.chores = data;
+  } finally { ensuringRounds = false; }
+}
 
 let loadingAll = false;
 function saveOfflineCache() {
@@ -1610,10 +1646,11 @@ async function confirmChore(id, ok) {
       base.setHours(dueTime.getHours(), dueTime.getMinutes(), 0, 0);
       nextDue = advanceRepeat(base, chore.repeat).toISOString();
     }
-    await state.supabase.from('chores').insert({
+    const { error: nextError } = await state.supabase.from('chores').insert({
       couple_id: state.couple.id, title: chore.title, points: chore.points,
       due_at: nextDue, repeat: chore.repeat, status: 'open', created_by: chore.created_by,
     });
+    if (nextError) toast(`下一輪開唔到，下次開 app 會自動補返：${nextError.message}`);
   }
   notifyPartner(ok ? '金額入賬' : '任務退回',
     ok ? `「${chore.title}」確認完成，${nameOf(chore.completed_by)} +HK$${chore.points}` : `「${chore.title}」俾退回，要再做過`, null, 'chores');
@@ -1781,7 +1818,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v106）' : '通知未開啟，撳上面個掣開啟。（v106）';
+    ? '通知已開啟。（v107）' : '通知未開啟，撳上面個掣開啟。（v107）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
