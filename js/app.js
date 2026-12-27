@@ -3,7 +3,7 @@ import {
   formatDateTimeHK, toLocalInputValue, expandEvents, computePoints,
   escapeHtml, urlBase64ToUint8Array,
 } from './utils.js';
-import { STICKERS, stickerSvg } from './stickers.js';
+import { STICKERS, stickerSvg } from './stickers.js?v=109';
 
 // 必須喺建立 Supabase client 之前記低：client 處理 recovery 連結後
 // 可能清走網址 hash，之後再讀 location.hash 就會錯過重設密碼狀態。
@@ -1507,6 +1507,10 @@ function renderChores() {
             <button class="btn btn-ghost btn-small" data-reject-proposal="${c.id}" type="button">唔合理，取消</button></div>`}
     </li>`).join('') : '<li class="empty">冇等確認嘅新任務</li>';
 
+  const doneTodayTitles = new Set(state.chores
+    .filter((c) => ['pending', 'confirmed'].includes(c.status) && c.completed_at
+      && dateValue(new Date(c.completed_at)) === hkToday())
+    .map((c) => c.title));
   $('#choreOpenList').innerHTML = open.length ? open.map((c) => `<li>
       <strong>${escapeHtml(c.title)}</strong> · HK$${c.points}
       <div class="meta">${escapeHtml(nameOf(c.created_by))} 發佈${c.due_at ? ` ${c.due_at ? ` · 限期 ${formatDateTimeHK(c.due_at)}` : ''}` : ''}</div>
@@ -1514,7 +1518,9 @@ function renderChores() {
         ${c.repeat && c.due_at
           ? `<label class="done-date">做嘅日期 <select data-done-date="${c.id}">${scheduledDates(c).map((d, i, arr) => `<option value="${dateValue(d)}"${i === arr.length - 1 ? ' selected' : ''}>${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}${dateValue(d) < hkToday() ? '（未做）' : ''}</option>`).join('')}</select></label>`
           : `<label class="done-date">做嘅日期 <input type="date" data-done-date="${c.id}" max="${hkToday()}"></label>`}
-        <button class="btn btn-primary btn-small" data-complete-chore="${c.id}" type="button">我做完啦</button></div>
+        ${doneTodayTitles.has(c.title)
+          ? '<span class="meta">今日已經做咗 ✅</span>'
+          : `<button class="btn btn-primary btn-small" data-complete-chore="${c.id}" type="button">我做完啦</button>`}</div>
     </li>`).join('') : '<li class="empty">冇等緊做嘅任務</li>';
 
   $('#chorePendingList').innerHTML = pending.length ? pending.map((c) => {
@@ -1620,6 +1626,10 @@ async function completeChore(id) {
   const dateInput = document.querySelector(`[data-done-date="${id}"]`);
   const doneDate = dateInput?.value || hkToday();
   if (doneDate > hkToday()) { toast('做嘅日期唔可以係未來'); return; }
+  const doneSameDay = state.chores.some((c) => c.id !== id && c.title === chore.title
+    && ['pending', 'confirmed'].includes(c.status) && c.completed_at
+    && dateValue(new Date(c.completed_at)) === doneDate);
+  if (doneSameDay) { toast(`「${chore.title}」${doneDate} 已經做咗，唔使重複`); return; }
   const { error } = await state.supabase.from('chores').update({
     status: 'pending', completed_by: state.user.id,
     completed_at: new Date(`${doneDate}T12:00:00+08:00`).toISOString(),
@@ -1819,7 +1829,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v108）' : '通知未開啟，撳上面個掣開啟。（v108）';
+    ? '通知已開啟。（v109）' : '通知未開啟，撳上面個掣開啟。（v109）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
