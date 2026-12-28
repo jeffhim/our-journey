@@ -3,7 +3,7 @@ import {
   formatDateTimeHK, toLocalInputValue, expandEvents, computePoints,
   escapeHtml, urlBase64ToUint8Array,
 } from './utils.js';
-import { STICKERS, stickerSvg } from './stickers.js?v=113';
+import { STICKERS, stickerSvg } from './stickers.js?v=114';
 
 // 必須喺建立 Supabase client 之前記低：client 處理 recovery 連結後
 // 可能清走網址 hash，之後再讀 location.hash 就會錯過重設密碼狀態。
@@ -396,11 +396,14 @@ async function markReceipts() {
   } catch { /* 下次 loadAll 再試 */ } finally { markingReceipts = false; }
 }
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { markReceipts(); if (state.user) loadAll().catch(() => {}); }
+  if (!document.hidden && state.user) {
+    refreshMessages().catch(() => {});
+    markReceipts(); loadAll().catch(() => {});
+  }
 });
 setInterval(() => {
   if (!document.hidden && state.user && activeTab === 'chat') refreshMessages().catch(() => {});
-}, 15000);
+}, 5000);
 
 /* 輕量更新：淨係攞最新訊息合併，唔好成個 app 重新載入。 */
 let refreshingMessages = false;
@@ -1828,7 +1831,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v113）' : '通知未開啟，撳上面個掣開啟。（v113）';
+    ? '通知已開啟。（v114）' : '通知未開啟，撳上面個掣開啟。（v114）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -2278,7 +2281,11 @@ async function checkPendingTab() {
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {
     if (e.data?.type === 'open-tab') { switchTab(e.data.tab || 'chat'); clearTabParam(); loadAll().catch(() => {}); }
-    if (e.data?.type === 'push-received' && state.user) loadAll().catch(() => {});
+    if (e.data?.type === 'push-received' && state.user) {
+      refreshMessages().catch(() => {});
+      setTimeout(() => refreshMessages().catch(() => {}), 1500);
+      loadAll().catch(() => {});
+    }
   });
 }
 try {
