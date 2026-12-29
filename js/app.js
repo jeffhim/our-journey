@@ -3,7 +3,7 @@ import {
   formatDateTimeHK, toLocalInputValue, expandEvents, computePoints,
   escapeHtml, urlBase64ToUint8Array,
 } from './utils.js';
-import { STICKERS, stickerSvg } from './stickers.js?v=114';
+import { STICKERS, stickerSvg } from './stickers.js?v=115';
 
 // 必須喺建立 Supabase client 之前記低：client 處理 recovery 連結後
 // 可能清走網址 hash，之後再讀 location.hash 就會錯過重設密碼狀態。
@@ -666,6 +666,14 @@ async function renderChat() {
   }
   const nearBottom = chatFirstRender
     || list.scrollHeight - list.scrollTop - list.clientHeight < 160;
+  // 記住睇緊邊行，更新後返返同一位置，唔好彈去舊對話。
+  let anchorId = null; let anchorOffset = 0;
+  if (!nearBottom) {
+    for (const el of list.querySelectorAll(':scope > .msg-row[data-mid]')) {
+      const r = el.getBoundingClientRect(); const lr = list.getBoundingClientRect();
+      if (r.bottom > lr.top) { anchorId = el.dataset.mid; anchorOffset = r.top - lr.top; break; }
+    }
+  }
   chatFirstRender = false;
   const html = parts.map((x) => x.html).join('') || '<p class="empty">未有訊息，send 第一句啦</p>';
   // 增量更新：新訊息只加落尾，改咗嗰行先換，唔好成版重畫令啲相閃。
@@ -707,6 +715,13 @@ async function renderChat() {
     btn.addEventListener('click', () => savePhotoToPhone(btn.dataset.savePhoto));
   });
   if (nearBottom) scrollChatToBottom();
+  else if (anchorId) {
+    const el = list.querySelector(`:scope > .msg-row[data-mid="${anchorId}"]`);
+    if (el) {
+      const lr = list.getBoundingClientRect();
+      list.scrollTop += el.getBoundingClientRect().top - lr.top - anchorOffset;
+    }
+  }
 }
 
 function resizeImage(file, maxSize, quality = 0.85) {
@@ -1831,7 +1846,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v114）' : '通知未開啟，撳上面個掣開啟。（v114）';
+    ? '通知已開啟。（v115）' : '通知未開啟，撳上面個掣開啟。（v115）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
