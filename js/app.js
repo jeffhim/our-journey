@@ -3,7 +3,7 @@ import {
   formatDateTimeHK, toLocalInputValue, expandEvents, computePoints,
   escapeHtml, urlBase64ToUint8Array,
 } from './utils.js';
-import { STICKERS, stickerSvg } from './stickers.js?v=115';
+import { STICKERS, stickerSvg } from './stickers.js?v=116';
 
 // 必須喺建立 Supabase client 之前記低：client 處理 recovery 連結後
 // 可能清走網址 hash，之後再讀 location.hash 就會錯過重設密碼狀態。
@@ -1846,7 +1846,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v115）' : '通知未開啟，撳上面個掣開啟。（v115）';
+    ? '通知已開啟。（v116）' : '通知未開啟，撳上面個掣開啟。（v116）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
