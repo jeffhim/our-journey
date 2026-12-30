@@ -3,7 +3,7 @@ import {
   formatDateTimeHK, toLocalInputValue, expandEvents, computePoints,
   escapeHtml, urlBase64ToUint8Array,
 } from './utils.js';
-import { STICKERS, stickerSvg } from './stickers.js?v=117';
+import { STICKERS, stickerSvg } from './stickers.js?v=118';
 
 // 必須喺建立 Supabase client 之前記低：client 處理 recovery 連結後
 // 可能清走網址 hash，之後再讀 location.hash 就會錯過重設密碼狀態。
@@ -77,6 +77,7 @@ async function loadOlderMessages() {
   } catch { /* 下次捲到頂再試 */ } finally { loadingOlder = false; }
 }
 let chatFirstRender = true;
+let chatJumpUntil = 0;
 // 記住上次畫出嚟嘅 HTML 字串嚟比較，唔好同 list.innerHTML 比：
 // 瀏覽器序列化 SVG sticker 嗰陣寫法會唔同，永遠唔相等，
 // 結果每次更新都成版重畫、啲相閃一閃重新載入。
@@ -714,7 +715,8 @@ async function renderChat() {
     btn.dataset.wired = '1';
     btn.addEventListener('click', () => savePhotoToPhone(btn.dataset.savePhoto));
   });
-  if (nearBottom) scrollChatToBottom();
+  if (Date.now() < chatJumpUntil) { /* 搜尋跳轉中，唔好拉返去 */ }
+  else if (nearBottom) scrollChatToBottom();
   else if (anchorId) {
     const el = list.querySelector(`:scope > .msg-row[data-mid="${anchorId}"]`);
     if (el) {
@@ -1055,10 +1057,21 @@ $('#chatSearchInput').addEventListener('input', (e) => {
           .sort((a, b2) => new Date(a.created_at) - new Date(b2.created_at));
         await renderChat();
       }
-      const el = document.querySelector(`.msg-row[data-mid="${hit.id}"]`);
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el?.classList.add('flash');
-      setTimeout(() => el?.classList.remove('flash'), 1600);
+      $('#chatSearchBar').hidden = true;
+      $('#chatSearchInput').blur();
+      chatJumpUntil = Date.now() + 4000;
+      const jump = () => {
+        const el = document.querySelector(`.msg-row[data-mid="${hit.id}"]`);
+        const list = $('#chatList');
+        if (!el || !list) return;
+        list.scrollTop += el.getBoundingClientRect().top
+          - list.getBoundingClientRect().top - list.clientHeight / 3;
+        el.classList.add('flash');
+        setTimeout(() => el.classList.remove('flash'), 2000);
+      };
+      requestAnimationFrame(jump);
+      setTimeout(jump, 350);
+      setTimeout(jump, 900);
     }));
   }, 350);
 });
@@ -1846,7 +1859,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v117）' : '通知未開啟，撳上面個掣開啟。（v117）';
+    ? '通知已開啟。（v118）' : '通知未開啟，撳上面個掣開啟。（v118）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
