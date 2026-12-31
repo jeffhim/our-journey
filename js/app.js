@@ -3,7 +3,7 @@ import {
   formatDateTimeHK, toLocalInputValue, expandEvents, computePoints,
   escapeHtml, urlBase64ToUint8Array,
 } from './utils.js';
-import { STICKERS, stickerSvg } from './stickers.js?v=122';
+import { STICKERS, stickerSvg } from './stickers.js?v=123';
 
 // 必須喺建立 Supabase client 之前記低：client 處理 recovery 連結後
 // 可能清走網址 hash，之後再讀 location.hash 就會錯過重設密碼狀態。
@@ -403,7 +403,9 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 setInterval(() => {
-  if (!document.hidden && state.user && activeTab === 'chat') refreshMessages().catch(() => {});
+  if (document.hidden || !state.user) return;
+  if (activeTab === 'chat') refreshMessages().catch(() => {});
+  else loadAll().catch(() => {});
 }, 5000);
 
 /* 輕量更新：淨係攞最新訊息合併，唔好成個 app 重新載入。 */
@@ -555,7 +557,12 @@ async function applyBackground() {
   $('#backgroundOverlay').value = Math.round(overlay * 100);
 }
 
+let homeSig = null;
 async function renderHome() {
+  const sig = JSON.stringify([state.events, state.chores, state.payments,
+    state.me?.username, state.partner?.username, hkToday()]);
+  if (sig === homeSig) return;
+  homeSig = sig;
   const a = profileA(); const b = profileB();
   $('#homeNameA').textContent = a?.username || '小謙';
   $('#homeNameB').textContent = b?.username || '小亂';
@@ -1328,7 +1335,12 @@ function filteredEvents() {
   return state.events.filter((e) => ownerClass(e) === state.calFilter);
 }
 
+let calSig = null;
 function renderCalendar() {
+  const sig = JSON.stringify([state.events, state.calCursor, state.calSelected,
+    state.calFilter, state.me?.username, state.partner?.username]);
+  if (sig === calSig) return;
+  calSig = sig;
   $('#legendMe').textContent = state.me?.username || '我';
   $('#legendPartner').textContent = state.partner?.username || '佢';
   const cursor = state.calCursor;
@@ -1490,7 +1502,12 @@ $('#eventDelete').addEventListener('click', async () => {
 });
 
 /* ---------- 家務 ---------- */
+let choresSig = null;
 function renderChores() {
+  const sig = JSON.stringify([state.chores, state.payments,
+    $('#recordDate')?.value || hkToday(), state.me?.username, state.partner?.username]);
+  if (sig === choresSig) return;
+  choresSig = sig;
   const earned = (id) => state.chores
     .filter((c) => c.status === 'confirmed' && c.completed_by === id)
     .reduce((sum, c) => sum + c.points, 0);
@@ -1936,7 +1953,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v122）' : '通知未開啟，撳上面個掣開啟。（v122）';
+    ? '通知已開啟。（v123）' : '通知未開啟，撳上面個掣開啟。（v123）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
