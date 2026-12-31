@@ -3,7 +3,7 @@ import {
   formatDateTimeHK, toLocalInputValue, expandEvents, computePoints,
   escapeHtml, urlBase64ToUint8Array,
 } from './utils.js';
-import { STICKERS, stickerSvg } from './stickers.js?v=121';
+import { STICKERS, stickerSvg } from './stickers.js?v=122';
 
 // 必須喺建立 Supabase client 之前記低：client 處理 recovery 連結後
 // 可能清走網址 hash，之後再讀 location.hash 就會錯過重設密碼狀態。
@@ -1588,6 +1588,8 @@ function renderChores() {
   $('#choreDoneList').innerHTML = done.length ? done.map((c) => `<li>
       <strong>${escapeHtml(c.title)}</strong> · HK$${c.points}
       <div class="meta">${escapeHtml(nameOf(c.completed_by))} ${c.completed_at ? formatDateHK(new Date(c.completed_at)) : ''} 做完</div>
+      ${c.completed_by === state.user.id
+        ? `<div class="item-actions"><button class="btn btn-ghost btn-small" data-undo-chore="${c.id}" type="button">撳錯咗，取消完成</button></div>` : ''}
     </li>`).join('') : '<li class="empty">呢日冇完成記錄</li>';
 
   $$('[data-confirm-payment]').forEach((b) => b.addEventListener('click', async () => {
@@ -1618,6 +1620,26 @@ function renderChores() {
     const { error } = await state.supabase.from('chores').delete().eq('id', c.id);
     if (error) { toast(error.message); return; }
     notifyPartner('任務取消', `${state.me.username} 覺得「${c.title}」唔合理，取消咗`, null, 'chores');
+    await loadAll();
+  }));
+  $$('[data-undo-chore]').forEach((b) => b.addEventListener('click', async () => {
+    const c = state.chores.find((x) => x.id === b.dataset.undoChore);
+    if (!c || c.completed_by !== state.user.id) return;
+    if (!confirm(`取消「${c.title}」嘅完成記錄？HK$${c.points} 會扣返，任務會返去等緊做。`)) return;
+    const { error } = await state.supabase.from('chores').delete()
+      .eq('id', c.id).eq('completed_by', state.user.id).eq('status', 'confirmed');
+    if (error) { toast(error.message); return; }
+    const openSame = state.chores.find((x) => x.id !== c.id && x.title === c.title && x.status === 'open');
+    if (openSame) {
+      await state.supabase.from('chores').update({ due_at: c.due_at }).eq('id', openSame.id);
+    } else {
+      await state.supabase.from('chores').insert({
+        couple_id: state.couple.id, title: c.title, points: c.points,
+        due_at: c.due_at, repeat: c.repeat, status: 'open', created_by: c.created_by,
+      });
+    }
+    notifyPartner('取消完成', `${state.me.username} 取消咗「${c.title}」嘅完成記錄，HK$${c.points} 扣返`, null, 'chores');
+    toast('取消好啦，任務返去等緊做');
     await loadAll();
   }));
   $$('[data-counter-chore]').forEach((b) => b.addEventListener('click', async () => {
@@ -1914,7 +1936,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v121）' : '通知未開啟，撳上面個掣開啟。（v121）';
+    ? '通知已開啟。（v122）' : '通知未開啟，撳上面個掣開啟。（v122）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
