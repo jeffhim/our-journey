@@ -111,6 +111,7 @@ try {
       <div id="chatList" class="chat-list"></div>
       <div id="stickerPanel" class="sticker-panel" hidden></div>
       <div id="typingBar" class="typing-bar" hidden></div>
+      <div id="recordBar" class="typing-bar" hidden>🔴 錄音緊…放手即刻傳送</div>
       <div id="replyBar" class="reply-bar" hidden><span id="replyBarText"></span><button type="button" id="replyCancel" aria-label="取消回覆">×</button></div>
       <form id="chatForm" class="chat-form">
         <button type="button" id="stickerToggle" class="icon-btn" aria-label="Sticker">☺</button>
@@ -118,6 +119,7 @@ try {
           <input id="chatPhotoInput" type="file" accept="image/*,video/*" hidden>
         </label>
         <textarea id="chatInput" rows="1" enterkeyhint="enter" placeholder="打啲嘢俾佢…" autocomplete="off"></textarea>
+        <button type="button" id="voiceBtn" class="icon-btn" aria-label="撳住錄音">🎤</button>
         <button type="submit" class="btn btn-primary btn-send">Send</button>
       </form>
       <p class="hint">相片：對方儲存落手機之後，雲端原圖會自動刪除，只留細縮圖，慳儲存空間。</p>
@@ -299,7 +301,7 @@ try {
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=123"></script>
+<script type="module" src="js/app.js?v=124"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
   <div id="stickerStage">

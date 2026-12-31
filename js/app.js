@@ -3,7 +3,7 @@ import {
   formatDateTimeHK, toLocalInputValue, expandEvents, computePoints,
   escapeHtml, urlBase64ToUint8Array,
 } from './utils.js';
-import { STICKERS, stickerSvg } from './stickers.js?v=123';
+import { STICKERS, stickerSvg } from './stickers.js?v=124';
 
 // 必須喺建立 Supabase client 之前記低：client 處理 recovery 連結後
 // 可能清走網址 hash，之後再讀 location.hash 就會錯過重設密碼狀態。
@@ -629,9 +629,13 @@ async function renderChat() {
     }
     else if (m.kind === 'photo' && !m.deleted_at) {
       const thumb = thumbUrls.get(m.id) || '';
+      const isVoice = /\.(m4a|mp3|ogg|wav|aac)$/i.test(m.photo_original_path || '');
       const isChunked = (m.photo_original_path || '').endsWith('.ojparts');
       const isVideo = isChunked || /\.(mov|mp4|m4v|webm)$/i.test(m.photo_original_path || '');
-      if (isChunked && !m.photo_deleted_at) {
+      if (isVoice && m.photo_original_path && !m.photo_deleted_at) {
+        const vurl = await signedUrl('chat-photos', m.photo_original_path);
+        inner = `<span class="meta">🎤 語音訊息${m.body ? ` · ${escapeHtml(m.body)}` : ''}</span><audio controls preload="metadata" src="${vurl}"></audio>`;
+      } else if (isChunked && !m.photo_deleted_at) {
         inner = `${thumb ? `<img class="photo" src="${thumb}" alt="長影片" loading="lazy" decoding="async">` : ''}
           <span class="meta">🎬 長影片，儲存嗰陣會自動砌返完整版</span>`;
       } else if (isVideo && m.photo_original_path && !m.photo_deleted_at) {
@@ -642,7 +646,7 @@ async function renderChat() {
           ? await signedUrl('chat-photos', m.photo_original_path) : '');
         inner = `<img class="photo" src="${src}" alt="${isVideo ? '影片' : '相片'}" loading="lazy" decoding="async">`;
       }
-      if (!mine && m.photo_original_path && !m.photo_deleted_at) {
+      if (!mine && !isVoice && m.photo_original_path && !m.photo_deleted_at) {
         inner += `<button class="btn btn-pink btn-small" data-save-photo="${m.id}" type="button">儲存落我手機</button>
           <span class="meta">儲存後雲端原圖會自動刪除</span>`;
       } else if (m.photo_deleted_at) {
@@ -1159,6 +1163,54 @@ async function renderStickerPanel() {
     if (file) openStickerEditor(file);
   });
 }
+
+
+/* ---------- 語音訊息：撳住錄音，放手傳送 ---------- */
+let mediaRecorder = null; let recordChunks = []; let recordStart = 0; let recordStream = null;
+async function startRecording() {
+  if (mediaRecorder) return;
+  try {
+    recordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch { toast('開唔到咪高峰，請喺設定容許使用咪高峰'); return; }
+  const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm']
+    .find((t) => window.MediaRecorder?.isTypeSupported(t)) || '';
+  mediaRecorder = new MediaRecorder(recordStream,
+    { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 32000 });
+  recordChunks = [];
+  mediaRecorder.ondataavailable = (e) => { if (e.data.size) recordChunks.push(e.data); };
+  mediaRecorder.onstop = async () => {
+    const secs = Math.round((Date.now() - recordStart) / 1000);
+    recordStream?.getTracks().forEach((t) => t.stop());
+    $('#recordBar').hidden = true;
+    const type = mediaRecorder.mimeType || 'audio/mp4';
+    mediaRecorder = null;
+    if (secs < 1 || !recordChunks.length) { toast('錄音太短，撳住耐少少'); return; }
+    const blob = new Blob(recordChunks, { type });
+    const ext = type.includes('webm') ? 'ogg' : 'm4a';
+    const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const path = `${state.couple.id}/${stamp}-voice.${ext}`;
+    toast('傳送緊語音…');
+    const { error } = await state.supabase.storage.from('chat-photos')
+      .upload(path, blob, { contentType: type });
+    if (error) { toast(`語音傳送失敗：${error.message}`); return; }
+    await sendMessage(
+      { kind: 'photo', body: `${secs} 秒`, photo_original_path: path, photo_thumb_path: null },
+      `傳咗一段 ${secs} 秒語音俾你`,
+    );
+  };
+  recordStart = Date.now();
+  mediaRecorder.start();
+  $('#recordBar').hidden = false;
+  setTimeout(() => { if (mediaRecorder?.state === 'recording') mediaRecorder.stop(); }, 120000);
+}
+function stopRecording() {
+  if (mediaRecorder?.state === 'recording') mediaRecorder.stop();
+}
+const voiceBtn = $('#voiceBtn');
+voiceBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); startRecording(); });
+voiceBtn.addEventListener('pointerup', stopRecording);
+voiceBtn.addEventListener('pointercancel', stopRecording);
+voiceBtn.addEventListener('contextmenu', (e) => e.preventDefault());
 
 $('#chatPhotoInput').addEventListener('change', async (e) => {
   const file = e.target.files[0];
@@ -1953,7 +2005,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v123）' : '通知未開啟，撳上面個掣開啟。（v123）';
+    ? '通知已開啟。（v124）' : '通知未開啟，撳上面個掣開啟。（v124）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
