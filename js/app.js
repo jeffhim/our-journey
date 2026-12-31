@@ -3,7 +3,7 @@ import {
   formatDateTimeHK, toLocalInputValue, expandEvents, computePoints,
   escapeHtml, urlBase64ToUint8Array,
 } from './utils.js';
-import { STICKERS, stickerSvg } from './stickers.js?v=120';
+import { STICKERS, stickerSvg } from './stickers.js?v=121';
 
 // 必須喺建立 Supabase client 之前記低：client 處理 recovery 連結後
 // 可能清走網址 hash，之後再讀 location.hash 就會錯過重設密碼狀態。
@@ -1542,7 +1542,19 @@ function renderChores() {
            <div class="item-actions"><button class="btn btn-danger btn-small" data-delete-proposal="${c.id}" type="button">刪除任務</button></div>`
         : `<div class="item-actions">
             <button class="btn btn-primary btn-small" data-approve-chore="${c.id}" type="button">合理，確認任務</button>
-            <button class="btn btn-ghost btn-small" data-reject-proposal="${c.id}" type="button">唔合理，取消</button></div>`}
+            <button class="btn btn-ghost btn-small" data-reject-proposal="${c.id}" type="button">唔合理，取消</button></div>
+           <div class="form-row">
+             <label>金額（HK$）<input type="number" min="1" max="1000" value="${c.points}" data-counter-points="${c.id}"></label>
+             <label>重複頻率<select data-counter-repeat="${c.id}">
+               <option value=""${!c.repeat ? ' selected' : ''}>唔重複（一次過）</option>
+               <option value="daily"${c.repeat === 'daily' ? ' selected' : ''}>每日</option>
+               <option value="weekly"${c.repeat === 'weekly' ? ' selected' : ''}>每星期</option>
+               <option value="monthly"${c.repeat === 'monthly' ? ' selected' : ''}>每月</option>
+               <option value="custom"${/^every:/.test(c.repeat || '') ? ' selected' : ''}>自訂（每幾多日一次）</option>
+             </select></label>
+             <label>每幾多日<input type="number" min="1" max="365" value="${/^every:(\d+)$/.test(c.repeat || '') ? c.repeat.slice(6) : 3}" data-counter-days="${c.id}"></label>
+           </div>
+           <div class="item-actions"><button class="btn btn-pink btn-small" data-counter-chore="${c.id}" type="button">調整後俾對方確認</button></div>`}
     </li>`).join('') : '<li class="empty">冇等確認嘅新任務</li>';
 
   const doneTodayTitles = new Set(state.chores
@@ -1606,6 +1618,24 @@ function renderChores() {
     const { error } = await state.supabase.from('chores').delete().eq('id', c.id);
     if (error) { toast(error.message); return; }
     notifyPartner('任務取消', `${state.me.username} 覺得「${c.title}」唔合理，取消咗`, null, 'chores');
+    await loadAll();
+  }));
+  $$('[data-counter-chore]').forEach((b) => b.addEventListener('click', async () => {
+    const c = state.chores.find((x) => x.id === b.dataset.counterChore);
+    const points = Number(document.querySelector(`[data-counter-points="${c.id}"]`)?.value);
+    const repeatSel = document.querySelector(`[data-counter-repeat="${c.id}"]`)?.value;
+    const days = Number(document.querySelector(`[data-counter-days="${c.id}"]`)?.value) || 3;
+    if (!(points >= 1)) { toast('金額要最少 HK$1'); return; }
+    const repeat = repeatSel === 'custom'
+      ? `every:${Math.max(1, Math.min(365, days))}` : (repeatSel || null);
+    const { error } = await state.supabase.from('chores')
+      .update({ points, repeat, created_by: state.user.id, status: 'proposed' })
+      .eq('id', c.id).eq('status', 'proposed');
+    if (error) { toast(error.message); return; }
+    notifyPartner('任務調整等確認',
+      `${state.me.username} 調整咗「${c.title}」：HK$${points}${repeat ? `，${repeatLabel(repeat)}` : '，唔重複'}，等你確認`,
+      null, 'chores');
+    toast('調整好啦，等對方確認');
     await loadAll();
   }));
   $$('input[data-done-date]').forEach((input) => { if (!input.value) input.value = hkToday(); });
@@ -1884,7 +1914,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v120）' : '通知未開啟，撳上面個掣開啟。（v120）';
+    ? '通知已開啟。（v121）' : '通知未開啟，撳上面個掣開啟。（v121）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
