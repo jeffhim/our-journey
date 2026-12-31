@@ -3,7 +3,7 @@ import {
   formatDateTimeHK, toLocalInputValue, expandEvents, computePoints,
   escapeHtml, urlBase64ToUint8Array,
 } from './utils.js';
-import { STICKERS, stickerSvg } from './stickers.js?v=124';
+import { STICKERS, stickerSvg } from './stickers.js?v=125';
 
 // 必須喺建立 Supabase client 之前記低：client 處理 recovery 連結後
 // 可能清走網址 hash，之後再讀 location.hash 就會錯過重設密碼狀態。
@@ -1170,7 +1170,9 @@ let mediaRecorder = null; let recordChunks = []; let recordStart = 0; let record
 async function startRecording() {
   if (mediaRecorder) return;
   try {
-    recordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (!recordStream?.active) {
+      recordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    }
   } catch { toast('開唔到咪高峰，請喺設定容許使用咪高峰'); return; }
   const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm']
     .find((t) => window.MediaRecorder?.isTypeSupported(t)) || '';
@@ -1180,7 +1182,12 @@ async function startRecording() {
   mediaRecorder.ondataavailable = (e) => { if (e.data.size) recordChunks.push(e.data); };
   mediaRecorder.onstop = async () => {
     const secs = Math.round((Date.now() - recordStart) / 1000);
-    recordStream?.getTracks().forEach((t) => t.stop());
+    // 保留咪高峰連線，同一段開 app 期間唔使再問授權；閒置 2 分鐘先放。
+    clearTimeout(window.__ojMicTimer);
+    window.__ojMicTimer = setTimeout(() => {
+      recordStream?.getTracks().forEach((t) => t.stop());
+      recordStream = null;
+    }, 120000);
     $('#recordBar').hidden = true;
     const type = mediaRecorder.mimeType || 'audio/mp4';
     mediaRecorder = null;
@@ -2005,7 +2012,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v124）' : '通知未開啟，撳上面個掣開啟。（v124）';
+    ? '通知已開啟。（v125）' : '通知未開啟，撳上面個掣開啟。（v125）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {

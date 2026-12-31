@@ -359,3 +359,5 @@ input,textarea{-webkit-user-select:text;user-select:text}
 
 .done-date{display:inline-flex;align-items:center;gap:.4rem;white-space:nowrap}
 .done-date input,.done-date select{width:9.5rem;box-sizing:border-box}
+
+#voiceBtn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
