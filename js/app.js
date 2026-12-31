@@ -3,7 +3,7 @@ import {
   formatDateTimeHK, toLocalInputValue, expandEvents, computePoints,
   escapeHtml, urlBase64ToUint8Array,
 } from './utils.js';
-import { STICKERS, stickerSvg } from './stickers.js?v=125';
+import { STICKERS, stickerSvg } from './stickers.js?v=126';
 
 // 必須喺建立 Supabase client 之前記低：client 處理 recovery 連結後
 // 可能清走網址 hash，之後再讀 location.hash 就會錯過重設密碼狀態。
@@ -108,8 +108,10 @@ function syncAppHeight() {
   document.documentElement.style.setProperty('--app-height', `${height}px`);
   document.documentElement.style.setProperty(
     '--app-top', `${vv ? vv.offsetTop : 0}px`);
-  document.body.classList.toggle('keyboard-open', baselineHeight - height > 120);
-  if (document.body.classList.contains('keyboard-open') && Date.now() >= chatJumpUntil) scrollChatToBottom();
+  const kbOpen = baselineHeight - height > 120;
+  const wasOpen = document.body.classList.contains('keyboard-open');
+  document.body.classList.toggle('keyboard-open', kbOpen);
+  if (kbOpen && !wasOpen && Date.now() >= chatJumpUntil) scrollChatToBottom();
 }
 window.addEventListener('orientationchange', () => {
   setTimeout(() => { baselineHeight = window.innerHeight; syncAppHeight(); }, 300);
@@ -642,9 +644,9 @@ async function renderChat() {
         const vurl = await signedUrl('chat-photos', m.photo_original_path);
         inner = `<video class="photo" src="${vurl}" poster="${thumb}" controls playsinline preload="metadata"></video>`;
       } else {
-        const src = thumb || (m.photo_original_path && !m.photo_deleted_at
-          ? await signedUrl('chat-photos', m.photo_original_path) : '');
-        inner = `<img class="photo" src="${src}" alt="${isVideo ? '影片' : '相片'}" loading="lazy" decoding="async">`;
+        const src = (m.photo_original_path && !m.photo_deleted_at
+          ? await signedUrl('chat-photos', m.photo_original_path) : '') || thumb;
+        inner = `<img class="photo" src="${src}" alt="${isVideo ? '影片' : '相片'}" loading="lazy" decoding="async" data-full-photo="${m.id}">`;
       }
       if (!mine && !isVoice && m.photo_original_path && !m.photo_deleted_at) {
         inner += `<button class="btn btn-pink btn-small" data-save-photo="${m.id}" type="button">儲存落我手機</button>
@@ -1271,7 +1273,7 @@ $('#chatPhotoInput').addEventListener('change', async (e) => {
   }
   toast('上載緊相片…');
   try {
-    const [original, thumb] = await Promise.all([resizeImage(file, 2048, 0.88), resizeImage(file, 320, 0.75)]);
+    const [original, thumb] = await Promise.all([resizeImage(file, 2048, 0.88), resizeImage(file, 1024, 0.8)]);
     const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const originalPath = `${state.couple.id}/${stamp}-original.jpg`;
     const thumbPath = `${state.couple.id}/${stamp}-thumb.jpg`;
@@ -1379,6 +1381,35 @@ async function savePhotoToPhone(messageId) {
     if (err.name !== 'AbortError') toast(`儲存失敗：${err.message}`);
   }
 }
+
+
+/* ---------- 相片全屏睇 ---------- */
+document.addEventListener('click', async (e) => {
+  const img = e.target.closest?.('[data-full-photo]');
+  if (!img) return;
+  const m = state.messages.find((x) => x.id === img.dataset.fullPhoto);
+  if (!m) return;
+  const url = m.photo_original_path && !m.photo_deleted_at
+    ? await signedUrl('chat-photos', m.photo_original_path) : img.src;
+  let overlay = $('#photoViewer');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'photoViewer';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;padding:1rem';
+    overlay.innerHTML = '<img style="max-width:100%;max-height:80dvh;object-fit:contain;border-radius:12px">'
+      + '<div style="display:flex;gap:.8rem"><button class="btn btn-primary" data-viewer-save type="button">儲存落相簿</button>'
+      + '<button class="btn btn-ghost" data-viewer-close type="button">關閉</button></div>';
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', (ev) => {
+      if (ev.target === overlay || ev.target.closest('[data-viewer-close]')) overlay.hidden = true;
+      const save = ev.target.closest('[data-viewer-save]');
+      if (save) savePhotoToPhone(save.dataset.viewerSave);
+    });
+  }
+  overlay.querySelector('img').src = url;
+  overlay.querySelector('[data-viewer-save]').dataset.viewerSave = m.id;
+  overlay.hidden = false;
+});
 
 /* ---------- 日曆 ---------- */
 function ownerClass(event) {
@@ -1601,7 +1632,13 @@ function renderChores() {
     : '<li class="empty">呢日冇找數記錄</li>';
   const proposed = state.chores.filter((c) => c.status === 'proposed');
   const openAll = state.chores.filter((c) => c.status === 'open');
-  const open = openAll.filter((c) => c.repeat || !openAll.some((r) => r.repeat && r.title === c.title));
+  const seenOpen = new Set();
+  const open = openAll.filter((c) => c.repeat || !openAll.some((r) => r.repeat && r.title === c.title))
+    .filter((c) => {
+      const key = `${c.title}|${c.repeat || ''}|${c.points}`;
+      if (seenOpen.has(key)) return false;
+      seenOpen.add(key); return true;
+    });
   const pending = state.chores.filter((c) => c.status === 'pending');
   const waitingMe = pending.filter((c) => c.completed_by !== state.user.id).length
     + proposed.filter((c) => c.created_by !== state.user.id).length
@@ -2012,7 +2049,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v125）' : '通知未開啟，撳上面個掣開啟。（v125）';
+    ? '通知已開啟。（v126）' : '通知未開啟，撳上面個掣開啟。（v126）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
