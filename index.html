@@ -89,12 +89,12 @@ try {
         <div class="chip-row" id="anniversaryChips"></div>
       </div>
       <div class="card">
-        <h2>家務獎賞計劃</h2>
+        <h2>家族任務</h2>
         <div class="points-row">
           <div class="points-box blue"><span id="pointsNameA"></span><strong id="pointsA">0</strong><small>HK$</small></div>
           <div class="points-box pink"><span id="pointsNameB"></span><strong id="pointsB">0</strong><small>HK$</small></div>
         </div>
-        <button class="btn btn-primary" data-goto="chores" type="button">去做家務賺錢</button>
+        <button class="btn btn-primary" data-goto="chores" type="button">去做家族任務</button>
       </div>
       <div class="card">
         <h2>即將到來</h2>
@@ -151,7 +151,7 @@ try {
       </div>
     </section>
 
-    <!-- 家務 -->
+    <!-- 家族任務 -->
     <section class="tab-page" data-tab="chores" hidden>
       <div class="card">
         <h2>我哋嘅帳</h2>
@@ -164,10 +164,11 @@ try {
           <button class="btn btn-primary" type="submit">我過咗錢俾對方，記錄找數</button>
         </form>
         <h3>找數記錄</h3>
+        <label class="done-date">記錄日期 <input type="date" id="recordDate"></label>
         <ul id="paymentList" class="plain-list"></ul>
       </div>
       <div class="card">
-        <h2>發佈家務任務</h2>
+        <h2>發佈家族任務</h2>
         <form id="choreForm" class="stack-form">
           <input id="choreTitle" required placeholder="例如：洗碗、晾衫、清天竺鼠籠">
           <div class="form-row">
@@ -234,7 +235,7 @@ try {
       </div>
       <div class="card">
         <h2>備份</h2>
-        <p class="hint">將訊息、日曆、家務獎賞同找數記錄匯出做一個檔案，存入 Google Drive 或檔案 app 保管。建議每個月備份一次。</p>
+        <p class="hint">將訊息、日曆、家族任務同找數記錄匯出做一個檔案，存入 Google Drive 或檔案 app 保管。建議每個月備份一次。</p>
         <div class="form-row">
           <button id="exportBtn" class="btn btn-primary" type="button">匯出備份</button>
           <button id="exportChatBtn" class="btn btn-ghost" type="button">匯出對話紀錄</button>
@@ -248,7 +249,7 @@ try {
     <button type="button" data-tab-btn="home"><span>⌂</span>主頁</button>
     <button type="button" data-tab-btn="chat" class="active"><span>💬</span>聊天</button>
     <button type="button" data-tab-btn="calendar"><span>▦</span>日曆</button>
-    <button type="button" data-tab-btn="chores"><span>✓</span>家務<span id="choreBadge" class="badge" hidden></span></button>
+    <button type="button" data-tab-btn="chores"><span>✓</span>家族任務<span id="choreBadge" class="badge" hidden></span></button>
     <button type="button" data-tab-btn="settings"><span>⚙</span>設定</button>
   </nav>
 </div>
@@ -298,7 +299,7 @@ try {
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=119"></script>
+<script type="module" src="js/app.js?v=120"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
   <div id="stickerStage">

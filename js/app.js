@@ -3,7 +3,7 @@ import {
   formatDateTimeHK, toLocalInputValue, expandEvents, computePoints,
   escapeHtml, urlBase64ToUint8Array,
 } from './utils.js';
-import { STICKERS, stickerSvg } from './stickers.js?v=119';
+import { STICKERS, stickerSvg } from './stickers.js?v=120';
 
 // 必須喺建立 Supabase client 之前記低：client 處理 recovery 連結後
 // 可能清走網址 hash，之後再讀 location.hash 就會錯過重設密碼狀態。
@@ -1280,16 +1280,19 @@ async function savePhotoToPhone(messageId) {
       }
       pending = { blob, ext, removePaths };
       pendingSaves.set(messageId, pending);
-      // 下載耐咗，iOS 唔俾直接彈分享；要用戶再撳一次先彈到。
-      toast('下載好啦，再撳一次「儲存落我手機」揀儲存影像');
-      return;
     }
     const { blob, ext, removePaths } = pending;
     const file = new File([blob], `our-journey-${Date.now()}.${ext}`,
       { type: blob.type || (ext === 'jpg' ? 'image/jpeg' : `video/${ext === 'mov' ? 'quicktime' : ext}`) });
     if (navigator.canShare?.({ files: [file] })) {
       try { await navigator.share({ files: [file] }); }
-      catch (err) { pendingSaves.delete(messageId); throw err; }
+      catch (err) {
+        if (err.name === 'NotAllowedError') {
+          toast('下載好啦，再撳一次「儲存落我手機」揀儲存影像');
+          return;
+        }
+        pendingSaves.delete(messageId); throw err;
+      }
     } else {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -1505,15 +1508,21 @@ function renderChores() {
     <p class="hint">${net === 0 ? '而家冇人欠邊個，數目清晒 ✅'
       : net > 0 ? `${escapeHtml(state.partner.username)} 仲欠你 HK$${net}（未找數）`
       : `你仲欠 ${escapeHtml(state.partner.username)} HK$${-net}（未找數）`}</p>`;
-  $('#paymentList').innerHTML = state.payments.length
-    ? state.payments.slice(0, 20).map((p) => `<li class="${p.status === 'pending' ? 'pink' : ''}">
+  const recordDateInput = $('#recordDate');
+  if (recordDateInput && !recordDateInput.value) recordDateInput.value = hkToday();
+  const recordDate = recordDateInput?.value || hkToday();
+  const paymentsShown = state.payments.filter((p) =>
+    dateValue(new Date(p.created_at)) === recordDate
+    || (p.status === 'pending' && p.to_user === state.user.id));
+  $('#paymentList').innerHTML = paymentsShown.length
+    ? paymentsShown.map((p) => `<li class="${p.status === 'pending' ? 'pink' : ''}">
         ${escapeHtml(nameOf(p.from_user))} 過咗 HK$${p.amount} 俾 ${escapeHtml(nameOf(p.to_user))}
         <div class="meta">${formatDateHK(new Date(p.created_at))}${p.note ? ` · ${escapeHtml(p.note)}` : ''}
         · ${p.status === 'confirmed' ? '對方已確認收到 ✅' : '等對方確認收到，未入賬'}</div>
         ${p.status === 'pending' && p.to_user === state.user.id
           ? `<div class="item-actions"><button class="btn btn-primary btn-small" data-confirm-payment="${p.id}" type="button">我收到錢啦，確認</button></div>` : ''}
       </li>`).join('')
-    : '<li class="empty">未有找數記錄</li>';
+    : '<li class="empty">呢日冇找數記錄</li>';
   const proposed = state.chores.filter((c) => c.status === 'proposed');
   const openAll = state.chores.filter((c) => c.status === 'open');
   const open = openAll.filter((c) => c.repeat || !openAll.some((r) => r.repeat && r.title === c.title));
@@ -1561,12 +1570,13 @@ function renderChores() {
     </li>`;
   }).join('') : '<li class="empty">冇等確認嘅任務</li>';
 
-  const done = state.chores.filter((c) => c.status === 'confirmed')
+  const done = state.chores.filter((c) => c.status === 'confirmed' && c.completed_at
+      && dateValue(new Date(c.completed_at)) === recordDate)
     .sort((a, b) => new Date(b.confirmed_at || b.completed_at) - new Date(a.confirmed_at || a.completed_at));
-  $('#choreDoneList').innerHTML = done.length ? done.slice(0, 20).map((c) => `<li>
+  $('#choreDoneList').innerHTML = done.length ? done.map((c) => `<li>
       <strong>${escapeHtml(c.title)}</strong> · HK$${c.points}
       <div class="meta">${escapeHtml(nameOf(c.completed_by))} ${c.completed_at ? formatDateHK(new Date(c.completed_at)) : ''} 做完</div>
-    </li>`).join('') : '<li class="empty">未有完成記錄</li>';
+    </li>`).join('') : '<li class="empty">呢日冇完成記錄</li>';
 
   $$('[data-confirm-payment]').forEach((b) => b.addEventListener('click', async () => {
     const { error } = await state.supabase.from('payments')
@@ -1642,6 +1652,7 @@ function repeatLabel(repeat) {
   return { daily: '每日重複', weekly: '每星期重複', monthly: '每月重複' }[repeat] || '';
 }
 
+$('#recordDate')?.addEventListener('change', () => renderChores());
 $('#choreRepeat').addEventListener('change', (e) => {
   $('#choreRepeatDaysWrap').hidden = e.target.value !== 'custom';
 });
@@ -1659,11 +1670,27 @@ async function completeChore(id) {
     && dateValue(new Date(c.completed_at)) === doneDate);
   if (doneSameDay) { toast(`「${chore.title}」${doneDate} 已經做咗，唔使重複`); return; }
   const { error } = await state.supabase.from('chores').update({
-    status: 'pending', completed_by: state.user.id,
+    status: 'confirmed', completed_by: state.user.id, confirmed_by: null,
+    confirmed_at: new Date().toISOString(),
     completed_at: new Date(`${doneDate}T12:00:00+08:00`).toISOString(),
-  }).eq('id', id);
+  }).eq('id', id).eq('status', 'open');
   if (error) { toast(error.message); return; }
-  notifyPartner('家務等確認', `${state.me.username} 做完「${chore.title}」（${doneDate} 做），等你確認入賬`, null, 'chores');
+  if (chore.repeat) {
+    let nextDue = null;
+    if (chore.due_at) {
+      const base = new Date(`${doneDate}T12:00:00+08:00`);
+      const dueTime = new Date(chore.due_at);
+      base.setHours(dueTime.getHours(), dueTime.getMinutes(), 0, 0);
+      nextDue = advanceRepeat(base, chore.repeat).toISOString();
+    }
+    const { error: nextError } = await state.supabase.from('chores').insert({
+      couple_id: state.couple.id, title: chore.title, points: chore.points,
+      due_at: nextDue, repeat: chore.repeat, status: 'open', created_by: chore.created_by,
+    });
+    if (nextError) toast(`下一輪開唔到，下次開 app 會自動補返：${nextError.message}`);
+  }
+  notifyPartner('家族任務完成', `${state.me.username} 做完「${chore.title}」（${doneDate} 做），+HK$${chore.points} 入賬`, null, 'chores');
+  toast(`做完啦，+HK$${chore.points} 入賬`);
   await loadAll();
 }
 
@@ -1857,7 +1884,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v119）' : '通知未開啟，撳上面個掣開啟。（v119）';
+    ? '通知已開啟。（v120）' : '通知未開啟，撳上面個掣開啟。（v120）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
