@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=125">
+<link rel="stylesheet" href="css/styles.css?v=131">
 <script src="config.js" onerror="window.__ojConfigMissing=true"></script>
 </head>
 <body>
@@ -111,26 +111,32 @@ try {
       <div id="chatList" class="chat-list"></div>
       <div id="stickerPanel" class="sticker-panel" hidden></div>
       <div id="plusPanel" class="sticker-panel" hidden>
-        <div class="item-actions">
-          <button class="btn btn-ghost btn-small" data-plus="location" type="button">📍 傳送位置</button>
-          <button class="btn btn-ghost btn-small" data-plus="live15" type="button">📍 即時位置 15 分鐘</button>
-          <button class="btn btn-ghost btn-small" data-plus="live60" type="button">📍 即時位置 60 分鐘</button>
-          <button class="btn btn-ghost btn-small" data-plus="event" type="button">📅 活動入日曆</button>
-          <label class="btn btn-ghost btn-small">📄 文件（留一星期）<input id="chatDocInput" type="file" hidden></label>
+        <div class="plus-grid">
+          <label class="plus-item"><span class="plus-circle blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M3 17l5-4 4 3 3-2 6 4"/></svg><input id="chatPhotoInput2" type="file" accept="image/*,video/*" hidden></span><small>相片</small></label>
+          <button class="plus-item" data-plus="location-menu" type="button"><span class="plus-circle green"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 1 7 7c0 5-7 13-7 13S5 14 5 9a7 7 0 0 1 7-7zm0 9.5A2.5 2.5 0 1 0 12 6.5a2.5 2.5 0 0 0 0 5z"/></svg></span><small>位置</small></button>
+          <button class="plus-item" data-plus="event" type="button"><span class="plus-circle pink"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><small>活動</small></button>
+          <label class="plus-item"><span class="plus-circle purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/></svg><input id="chatDocInput" type="file" hidden></span><small>文件</small></label>
+        </div>
+        <div id="locationMenu" class="item-actions" hidden>
+          <button class="btn btn-ghost btn-small" data-plus="location" type="button">現在位置</button>
+          <button class="btn btn-ghost btn-small" data-plus="live15" type="button">即時 15 分鐘</button>
+          <button class="btn btn-ghost btn-small" data-plus="live30" type="button">即時 30 分鐘</button>
+          <button class="btn btn-ghost btn-small" data-plus="live60" type="button">即時 60 分鐘</button>
         </div>
       </div>
       <div id="typingBar" class="typing-bar" hidden></div>
       <div id="recordBar" class="typing-bar" hidden>🔴 錄音緊…放手即刻傳送</div>
       <div id="replyBar" class="reply-bar" hidden><span id="replyBarText"></span><button type="button" id="replyCancel" aria-label="取消回覆">×</button></div>
       <form id="chatForm" class="chat-form">
-        <button type="button" id="plusToggle" class="icon-btn" aria-label="更多功能">＋</button>
-        <button type="button" id="stickerToggle" class="icon-btn" aria-label="Sticker">☺</button>
-        <label class="icon-btn" aria-label="Send 相或者影片">📷
+        <button type="button" id="plusToggle" class="round-btn" aria-label="更多功能"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <div class="composer-box">
+          <textarea id="chatInput" rows="1" enterkeyhint="enter" placeholder="打啲嘢俾佢…" autocomplete="off"></textarea>
+          <button type="button" id="stickerToggle" class="sticker-avatar-btn" aria-label="Sticker"><img id="stickerAvatarImg" alt="Sticker"></button>
+        </div>
+        <label class="round-btn" aria-label="Send 相或者影片"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
           <input id="chatPhotoInput" type="file" accept="image/*,video/*" hidden>
         </label>
-        <textarea id="chatInput" rows="1" enterkeyhint="enter" placeholder="打啲嘢俾佢…" autocomplete="off"></textarea>
-        <button type="button" id="voiceBtn" class="icon-btn" aria-label="撳住錄音">🎤</button>
-        <button type="submit" class="btn btn-primary btn-send">Send</button>
+        <button type="button" id="voiceBtn" class="round-btn mic-send" aria-label="撳住錄音"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0h-2a5 5 0 0 1-10 0zM11 18h2v3h-2z"/></svg></button>
       </form>
       <p class="hint">相片：對方儲存落手機之後，雲端原圖會自動刪除，只留細縮圖，慳儲存空間。</p>
     </section>
@@ -311,7 +317,7 @@ try {
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=130"></script>
+<script type="module" src="js/app.js?v=131"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
   <div id="stickerStage">

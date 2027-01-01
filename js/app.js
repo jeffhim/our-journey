@@ -5,8 +5,10 @@ import {
 } from './utils.js';
 let STICKERS = [];
 let stickerSvg = () => '';
-import('./stickers.js?v=130').then((m) => {
+import('./stickers.js?v=131').then((m) => {
   STICKERS = m.STICKERS; stickerSvg = m.stickerSvg;
+  const morning = STICKERS.find((x) => x.id === 'morning');
+  if (morning?.src) $('#stickerAvatarImg').src = morning.src;
   if (state.user) renderChat().catch(() => {});
 }).catch(() => {});
 
@@ -1240,8 +1242,27 @@ function stopRecording() {
   if (mediaRecorder?.state === 'recording') mediaRecorder.stop();
 }
 const voiceBtn = $('#voiceBtn');
-voiceBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); startRecording(); });
-voiceBtn.addEventListener('pointerup', stopRecording);
+const MIC_SVG = voiceBtn.innerHTML;
+const SEND_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" style="width:24px;height:24px"><path d="M3 11l18-8-6 18-3.5-7.5z"/></svg>';
+function syncMicSend() {
+  const hasText = $('#chatInput').value.trim().length > 0;
+  voiceBtn.innerHTML = hasText ? SEND_SVG : MIC_SVG;
+  voiceBtn.setAttribute('aria-label', hasText ? '傳送' : '撳住錄音');
+}
+$('#chatInput').addEventListener('input', syncMicSend);
+voiceBtn.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if ($('#chatInput').value.trim()) return;
+  startRecording();
+});
+voiceBtn.addEventListener('pointerup', () => {
+  if ($('#chatInput').value.trim()) {
+    $('#chatForm').requestSubmit();
+    setTimeout(syncMicSend, 50);
+    return;
+  }
+  stopRecording();
+});
 voiceBtn.addEventListener('pointercancel', stopRecording);
 voiceBtn.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -1279,8 +1300,10 @@ function sendLocation(liveMinutes) {
 document.querySelectorAll('[data-plus]').forEach((b) => b.addEventListener('click', async () => {
   $('#plusPanel').hidden = true;
   const action = b.dataset.plus;
+  if (action === 'location-menu') { $('#plusPanel').hidden = false; $('#locationMenu').hidden = false; return; }
   if (action === 'location') sendLocation(0);
   else if (action === 'live15') sendLocation(15);
+  else if (action === 'live30') sendLocation(30);
   else if (action === 'live60') sendLocation(60);
   else if (action === 'event') {
     const title = prompt('活動名稱？');
@@ -1338,6 +1361,12 @@ async function expireOldDocuments() {
   }
 }
 
+$('#chatPhotoInput2')?.addEventListener('change', (e) => {
+  const main = $('#chatPhotoInput');
+  main.files = e.target.files;
+  main.dispatchEvent(new Event('change'));
+  $('#plusPanel').hidden = true;
+});
 $('#chatPhotoInput').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
@@ -2166,7 +2195,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v130）' : '通知未開啟，撳上面個掣開啟。（v130）';
+    ? '通知已開啟。（v131）' : '通知未開啟，撳上面個掣開啟。（v131）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
