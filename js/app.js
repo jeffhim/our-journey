@@ -3,7 +3,12 @@ import {
   formatDateTimeHK, toLocalInputValue, expandEvents, computePoints,
   escapeHtml, urlBase64ToUint8Array,
 } from './utils.js';
-import { STICKERS, stickerSvg } from './stickers.js?v=126';
+let STICKERS = [];
+let stickerSvg = () => '';
+import('./stickers.js?v=127').then((m) => {
+  STICKERS = m.STICKERS; stickerSvg = m.stickerSvg;
+  if (state.user) renderChat().catch(() => {});
+}).catch(() => {});
 
 // 必須喺建立 Supabase client 之前記低：client 處理 recovery 連結後
 // 可能清走網址 hash，之後再讀 location.hash 就會錯過重設密碼狀態。
@@ -2049,7 +2054,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v126）' : '通知未開啟，撳上面個掣開啟。（v126）';
+    ? '通知已開啟。（v127）' : '通知未開啟，撳上面個掣開啟。（v127）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
@@ -2188,7 +2193,12 @@ async function boot() {
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
-  $('#authView').hidden = false; document.querySelector('.tab-bar').hidden=true;
+  // 之前登入過就即刻入 app 畫面，唔好停喺登入頁等網絡確認。
+  let optimistic = false;
+  try { optimistic = Boolean(JSON.parse(localStorage.getItem('oj-couple') || 'null')?.coupleId); } catch { /* ignore */ }
+  $('#authView').hidden = optimistic;
+  $('#appView').hidden = !optimistic;
+  document.querySelector('.tab-bar').hidden = !optimistic;
   if (isPasswordRecovery()) {
     $('#resetPasswordBtn').hidden = false;
     authMessage('喺上面密碼欄填新密碼，再撳「設定新密碼」。');
