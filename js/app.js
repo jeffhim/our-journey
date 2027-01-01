@@ -5,7 +5,7 @@ import {
 } from './utils.js';
 let STICKERS = [];
 let stickerSvg = () => '';
-import('./stickers.js?v=128').then((m) => {
+import('./stickers.js?v=129').then((m) => {
   STICKERS = m.STICKERS; stickerSvg = m.stickerSvg;
   if (state.user) renderChat().catch(() => {});
 }).catch(() => {});
@@ -1289,8 +1289,8 @@ document.querySelectorAll('[data-plus]').forEach((b) => b.addEventListener('clic
     const start = when ? new Date(when.replace(' ', 'T')) : null;
     if (!start || Number.isNaN(start)) { toast('日期格式唔啱'); return; }
     const { error } = await state.supabase.from('events').insert({
-      couple_id: state.couple.id, title, start_at: start.toISOString(),
-      end_at: new Date(start.getTime() + 3600000).toISOString(),
+      couple_id: state.couple.id, title, starts_at: start.toISOString(),
+      ends_at: new Date(start.getTime() + 3600000).toISOString(),
       all_day: false, owner_id: null, created_by: state.user.id,
     });
     if (error) { toast(`加入唔到：${error.message}`); return; }
@@ -2166,7 +2166,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v128）' : '通知未開啟，撳上面個掣開啟。（v128）';
+    ? '通知已開啟。（v129）' : '通知未開啟，撳上面個掣開啟。（v129）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
