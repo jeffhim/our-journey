@@ -5,7 +5,7 @@ import {
 } from './utils.js';
 let STICKERS = [];
 let stickerSvg = () => '';
-import('./stickers.js?v=129').then((m) => {
+import('./stickers.js?v=130').then((m) => {
   STICKERS = m.STICKERS; stickerSvg = m.stickerSvg;
   if (state.user) renderChat().catch(() => {});
 }).catch(() => {});
@@ -2166,7 +2166,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v129）' : '通知未開啟，撳上面個掣開啟。（v129）';
+    ? '通知已開啟。（v130）' : '通知未開啟，撳上面個掣開啟。（v130）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
