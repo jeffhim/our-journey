@@ -5,7 +5,7 @@ import {
 } from './utils.js';
 let STICKERS = [];
 let stickerSvg = () => '';
-import('./stickers.js?v=127').then((m) => {
+import('./stickers.js?v=128').then((m) => {
   STICKERS = m.STICKERS; stickerSvg = m.stickerSvg;
   if (state.user) renderChat().catch(() => {});
 }).catch(() => {});
@@ -374,6 +374,7 @@ async function loadAllInner() {
     .order('created_at', { ascending: false });
   state.payments = payments.error ? [] : payments.data;
   await ensureRepeatRounds();
+  expireOldDocuments().catch(() => {});
   await renderAll();
   await markReceipts();
   updateBadge();
@@ -474,6 +475,11 @@ function subscribeRealtime() {
       markReceipts();
       updateBadge();
     });
+  channel.on('broadcast', { event: 'live-location' }, ({ payload }) => {
+    document.querySelectorAll(`[data-live-loc="${payload.userId}"]`).forEach((a) => {
+      a.href = `https://maps.google.com/?q=${payload.lat},${payload.lng}`;
+    });
+  });
   for (const table of ['events', 'chores', 'rewards', 'redemptions', 'profiles', 'payments']) {
     channel.on('postgres_changes',
       { event: '*', schema: 'public', table, filter: `couple_id=eq.${cid}` }, reload);
@@ -623,6 +629,15 @@ async function renderChat() {
     const time = new Date(m.created_at).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' });
     let inner = '';
     if (m.deleted_at) inner = '<span class="deleted-msg">🚫 已刪除訊息</span>';
+    else if (m.kind === 'text' && /^📍/.test(m.body || '')) {
+      const coords = (m.body.match(/(-?\d+\.\d+),(-?\d+\.\d+)/) || []).slice(1).join(',');
+      inner = `📍 <a href="https://maps.google.com/?q=${coords}" target="_blank" rel="noopener noreferrer" data-live-loc="${m.sender_id}">${escapeHtml(m.body.replace(/-?\d+\.\d+,-?\d+\.\d+/, '撳入去睇地圖'))}</a>`;
+    }
+    else if (m.kind === 'text' && (m.body || '').startsWith('📊投票：')) {
+      const [q, ...opts] = m.body.slice(5).split('|');
+      inner = `📊 <strong>${escapeHtml(q)}</strong>` + opts.map((o) =>
+        `<button class="btn btn-ghost btn-small" data-poll-vote="${escapeHtml(o)}" type="button">${escapeHtml(o)}</button>`).join(' ');
+    }
     else if (m.kind === 'text') inner = escapeHtml(m.body).replace(
       /(https?:\/\/[^\s<]+)/g,
       (url) => `<a href="${url.replace(/&amp;/g, '&')}" target="_blank" rel="noopener noreferrer">${url}</a>`);
@@ -637,9 +652,13 @@ async function renderChat() {
     else if (m.kind === 'photo' && !m.deleted_at) {
       const thumb = thumbUrls.get(m.id) || '';
       const isVoice = /\.(m4a|mp3|ogg|wav|aac)$/i.test(m.photo_original_path || '');
+      const isDoc = /\.(pdf|docx?|xlsx?|pptx?|txt|zip)$/i.test(m.photo_original_path || '');
       const isChunked = (m.photo_original_path || '').endsWith('.ojparts');
       const isVideo = isChunked || /\.(mov|mp4|m4v|webm)$/i.test(m.photo_original_path || '');
-      if (isVoice && m.photo_original_path && !m.photo_deleted_at) {
+      if (isDoc && m.photo_original_path && !m.photo_deleted_at) {
+        const durl = await signedUrl('chat-photos', m.photo_original_path);
+        inner = `📄 <a href="${durl}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.body || '文件')}</a><span class="meta">留一星期，之後自動刪除</span>`;
+      } else if (isVoice && m.photo_original_path && !m.photo_deleted_at) {
         const vurl = await signedUrl('chat-photos', m.photo_original_path);
         inner = `<span class="meta">🎤 語音訊息${m.body ? ` · ${escapeHtml(m.body)}` : ''}</span><audio controls preload="metadata" src="${vurl}"></audio>`;
       } else if (isChunked && !m.photo_deleted_at) {
@@ -653,7 +672,7 @@ async function renderChat() {
           ? await signedUrl('chat-photos', m.photo_original_path) : '') || thumb;
         inner = `<img class="photo" src="${src}" alt="${isVideo ? '影片' : '相片'}" loading="lazy" decoding="async" data-full-photo="${m.id}">`;
       }
-      if (!mine && !isVoice && m.photo_original_path && !m.photo_deleted_at) {
+      if (!mine && !isVoice && !isDoc && m.photo_original_path && !m.photo_deleted_at) {
         inner += `<button class="btn btn-pink btn-small" data-save-photo="${m.id}" type="button">儲存落我手機</button>
           <span class="meta">儲存後雲端原圖會自動刪除</span>`;
       } else if (m.photo_deleted_at) {
@@ -1225,6 +1244,99 @@ voiceBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); startRecor
 voiceBtn.addEventListener('pointerup', stopRecording);
 voiceBtn.addEventListener('pointercancel', stopRecording);
 voiceBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+
+
+/* ---------- ＋選單：位置／活動／投票／文件 ---------- */
+$('#plusToggle').addEventListener('click', () => {
+  const panel = $('#plusPanel');
+  panel.hidden = !panel.hidden;
+});
+let liveLocTimer = null;
+function sendLocation(liveMinutes) {
+  if (!navigator.geolocation) { toast('呢部機攞唔到位置'); return; }
+  toast('攞緊位置…');
+  navigator.geolocation.getCurrentPosition(async (pos) => {
+    const { latitude, longitude } = pos.coords;
+    const label = liveMinutes ? `📍即時位置（${liveMinutes} 分鐘）：` : '📍位置：';
+    await sendMessage({ kind: 'text', body: `${label}${latitude.toFixed(6)},${longitude.toFixed(6)}` },
+      liveMinutes ? `分享咗即時位置俾你（${liveMinutes} 分鐘）` : '傳咗位置俾你');
+    if (liveMinutes) {
+      clearInterval(liveLocTimer);
+      const until = Date.now() + liveMinutes * 60000;
+      liveLocTimer = setInterval(() => {
+        if (Date.now() > until) { clearInterval(liveLocTimer); return; }
+        navigator.geolocation.getCurrentPosition((p) => {
+          state.supabase.channel(`couple-${state.couple.id}`).send({
+            type: 'broadcast', event: 'live-location',
+            payload: { userId: state.user.id, lat: p.coords.latitude, lng: p.coords.longitude },
+          });
+        }, () => {}, { maximumAge: 30000 });
+      }, 30000);
+      toast(`即時位置分享緊，${liveMinutes} 分鐘後自動停（要保持開住 app）`);
+    }
+  }, () => toast('攞唔到位置，請容許使用定位'), { timeout: 10000 });
+}
+document.querySelectorAll('[data-plus]').forEach((b) => b.addEventListener('click', async () => {
+  $('#plusPanel').hidden = true;
+  const action = b.dataset.plus;
+  if (action === 'location') sendLocation(0);
+  else if (action === 'live15') sendLocation(15);
+  else if (action === 'live60') sendLocation(60);
+  else if (action === 'event') {
+    const title = prompt('活動名稱？');
+    if (!title) return;
+    const when = prompt('幾時？（例如 2027-01-20 19:00）');
+    const start = when ? new Date(when.replace(' ', 'T')) : null;
+    if (!start || Number.isNaN(start)) { toast('日期格式唔啱'); return; }
+    const { error } = await state.supabase.from('events').insert({
+      couple_id: state.couple.id, title, start_at: start.toISOString(),
+      end_at: new Date(start.getTime() + 3600000).toISOString(),
+      all_day: false, owner_id: null, created_by: state.user.id,
+    });
+    if (error) { toast(`加入唔到：${error.message}`); return; }
+    await sendMessage({ kind: 'text', body: `📅 已加入日曆：${title}（${when}）` },
+      `加咗活動「${title}」入日曆`);
+    await loadAll();
+  } else if (action === 'poll') {
+    const q = prompt('投票問題？（例如：今晚食咩？）');
+    if (!q) return;
+    const opts = prompt('選項，用「、」分開（例如：壽司、打邊爐、茶餐廳）');
+    const list = (opts || '').split(/[、,，]/).map((x) => x.trim()).filter(Boolean);
+    if (list.length < 2) { toast('最少兩個選項'); return; }
+    await sendMessage({ kind: 'text', body: `📊投票：${q}|${list.join('|')}` },
+      `發起咗投票：${q}`);
+  }
+}));
+document.addEventListener('click', async (e) => {
+  const vote = e.target.closest?.('[data-poll-vote]');
+  if (vote) await sendMessage({ kind: 'text', body: `我投：${vote.dataset.pollVote}` }, '投咗票');
+});
+$('#chatDocInput').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  $('#plusPanel').hidden = true;
+  if (!file) return;
+  if (file.size > 45 * 1024 * 1024) { toast('文件太大（上限 45MB）'); return; }
+  const ext = (file.name.split('.').pop() || 'bin').toLowerCase();
+  const path = `${state.couple.id}/${Date.now()}-doc.${ext}`;
+  toast('上載緊文件…');
+  const { error } = await state.supabase.storage.from('chat-photos')
+    .upload(path, file, { contentType: file.type || 'application/octet-stream' });
+  if (error) { toast(`上載失敗：${error.message}`); return; }
+  await sendMessage({ kind: 'photo', body: file.name, photo_original_path: path, photo_thumb_path: null },
+    `傳咗文件「${file.name}」俾你（留一星期）`);
+});
+async function expireOldDocuments() {
+  const cutoff = Date.now() - 7 * 86400000;
+  const old = state.messages.filter((m) => m.kind === 'photo' && m.photo_original_path
+    && !m.photo_deleted_at && /\.(pdf|docx?|xlsx?|pptx?|txt|zip)$/i.test(m.photo_original_path)
+    && new Date(m.created_at).getTime() < cutoff);
+  for (const m of old) {
+    await state.supabase.storage.from('chat-photos').remove([m.photo_original_path]).catch(() => {});
+    await state.supabase.from('messages')
+      .update({ photo_deleted_at: new Date().toISOString() }).eq('id', m.id).catch(() => {});
+  }
+}
 
 $('#chatPhotoInput').addEventListener('change', async (e) => {
   const file = e.target.files[0];
@@ -2054,7 +2166,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v127）' : '通知未開啟，撳上面個掣開啟。（v127）';
+    ? '通知已開啟。（v128）' : '通知未開啟，撳上面個掣開啟。（v128）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {

@@ -110,10 +110,21 @@ try {
       <div id="chatSearchResults" class="chat-search-results" hidden></div>
       <div id="chatList" class="chat-list"></div>
       <div id="stickerPanel" class="sticker-panel" hidden></div>
+      <div id="plusPanel" class="sticker-panel" hidden>
+        <div class="item-actions">
+          <button class="btn btn-ghost btn-small" data-plus="location" type="button">📍 傳送位置</button>
+          <button class="btn btn-ghost btn-small" data-plus="live15" type="button">📍 即時位置 15 分鐘</button>
+          <button class="btn btn-ghost btn-small" data-plus="live60" type="button">📍 即時位置 60 分鐘</button>
+          <button class="btn btn-ghost btn-small" data-plus="event" type="button">📅 活動入日曆</button>
+          <button class="btn btn-ghost btn-small" data-plus="poll" type="button">📊 投票</button>
+          <label class="btn btn-ghost btn-small">📄 文件（留一星期）<input id="chatDocInput" type="file" hidden></label>
+        </div>
+      </div>
       <div id="typingBar" class="typing-bar" hidden></div>
       <div id="recordBar" class="typing-bar" hidden>🔴 錄音緊…放手即刻傳送</div>
       <div id="replyBar" class="reply-bar" hidden><span id="replyBarText"></span><button type="button" id="replyCancel" aria-label="取消回覆">×</button></div>
       <form id="chatForm" class="chat-form">
+        <button type="button" id="plusToggle" class="icon-btn" aria-label="更多功能">＋</button>
         <button type="button" id="stickerToggle" class="icon-btn" aria-label="Sticker">☺</button>
         <label class="icon-btn" aria-label="Send 相或者影片">📷
           <input id="chatPhotoInput" type="file" accept="image/*,video/*" hidden>
@@ -301,7 +312,7 @@ try {
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/vendor/supabase-js-2.120.1.js"></script>
-<script type="module" src="js/app.js?v=127"></script>
+<script type="module" src="js/app.js?v=128"></script>
 <dialog id="stickerEditor">
   <h3>自製 sticker</h3>
   <div id="stickerStage">
