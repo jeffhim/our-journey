@@ -377,3 +377,9 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .sticker-avatar-btn img{width:100%;height:100%;object-fit:cover}
 .mic-send{background:#25d366;color:#fff}
 .chat-form{background:transparent;box-shadow:none;gap:.45rem;padding:0}
+
+.plus-item,.sticker-grid button,.sticker-gear{background:transparent!important;box-shadow:none!important}
+.sticker-panel-head{display:flex;justify-content:flex-end}
+.sticker-gear{border:0;color:#64748b;cursor:pointer;padding:.2rem}
+.mic-send{background:#fff;color:#475569}
+.sticker-avatar-btn{background:transparent}

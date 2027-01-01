@@ -5,10 +5,10 @@ import {
 } from './utils.js';
 let STICKERS = [];
 let stickerSvg = () => '';
-import('./stickers.js?v=131').then((m) => {
+import('./stickers.js?v=132').then((m) => {
   STICKERS = m.STICKERS; stickerSvg = m.stickerSvg;
   const morning = STICKERS.find((x) => x.id === 'morning');
-  if (morning?.src) $('#stickerAvatarImg').src = morning.src;
+  if (morning?.img) $('#stickerAvatarImg').src = morning.img;
   if (state.user) renderChat().catch(() => {});
 }).catch(() => {});
 
@@ -1131,8 +1131,8 @@ async function renderStickerPanel() {
     if (!packs.has(pack)) packs.set(pack, []);
     packs.get(pack).push(c);
   }
-  let html = `<div class="sticker-panel-head"><h4>Sticker</h4>
-    <button type="button" class="sticker-gear" id="stickerGear" aria-label="管理 package">⚙️</button></div>
+  let html = `<div class="sticker-panel-head">
+    <button type="button" class="sticker-gear" id="stickerGear" aria-label="管理 package"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:22px;height:22px"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg></button></div>
     <div id="stickerPackListView" hidden>
       ${[...new Set(STICKERS.map((x) => x.pack || '小奶奶'))].map((name) =>
         `<button type="button" class="pack-row" data-pack-jump="${name}"><span>${name}</span><span>${STICKERS.filter((x) => (x.pack || '小奶奶') === name).length} 個</span></button>`).join('')}
@@ -1268,6 +1268,10 @@ voiceBtn.addEventListener('contextmenu', (e) => e.preventDefault());
 
 
 /* ---------- ＋選單：位置／活動／投票／文件 ---------- */
+$('#chatList').addEventListener('click', () => {
+  $('#stickerPanel').hidden = true;
+  $('#plusPanel').hidden = true;
+});
 $('#plusToggle').addEventListener('click', () => {
   const panel = $('#plusPanel');
   panel.hidden = !panel.hidden;
@@ -2195,7 +2199,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v131）' : '通知未開啟，撳上面個掣開啟。（v131）';
+    ? '通知已開啟。（v132）' : '通知未開啟，撳上面個掣開啟。（v132）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
