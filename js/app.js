@@ -5,7 +5,7 @@ import {
 } from './utils.js';
 let STICKERS = [];
 let stickerSvg = () => '';
-import('./stickers.js?v=132').then((m) => {
+import('./stickers.js?v=133').then((m) => {
   STICKERS = m.STICKERS; stickerSvg = m.stickerSvg;
   const morning = STICKERS.find((x) => x.id === 'morning');
   if (morning?.img) $('#stickerAvatarImg').src = morning.img;
@@ -1131,8 +1131,7 @@ async function renderStickerPanel() {
     if (!packs.has(pack)) packs.set(pack, []);
     packs.get(pack).push(c);
   }
-  let html = `<div class="sticker-panel-head">
-    <button type="button" class="sticker-gear" id="stickerGear" aria-label="管理 package"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:22px;height:22px"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg></button></div>
+  let html = `
     <div id="stickerPackListView" hidden>
       ${[...new Set(STICKERS.map((x) => x.pack || '小奶奶'))].map((name) =>
         `<button type="button" class="pack-row" data-pack-jump="${name}"><span>${name}</span><span>${STICKERS.filter((x) => (x.pack || '小奶奶') === name).length} 個</span></button>`).join('')}
@@ -1149,7 +1148,7 @@ async function renderStickerPanel() {
     const cells = await Promise.all(items.map(async (c) => {
       const url = await signedUrl('chat-photos', c.path);
       return `<div class="sticker-cell">
-        <button type="button" data-sticker="custom:${c.path}"><img class="custom-sticker" src="${url}" alt=""><small>${escapeHtml(c.label || '自製')}</small></button>
+        <button type="button" data-sticker="custom:${c.path}" data-custom-id="${c.id}" data-custom-label="${escapeHtml(c.label || '')}" data-custom-pack="${escapeHtml(c.pack || '')}"><img class="custom-sticker" src="${url}" alt=""><small>${escapeHtml(c.label || '自製')}</small></button>
         <button type="button" class="sticker-del" data-del-sticker="${c.id}" data-del-path="${c.path}" aria-label="刪除">×</button>
       </div>`;
     }));
@@ -1162,16 +1161,50 @@ async function renderStickerPanel() {
   $('#stickerPackList').innerHTML = [...packs.keys()]
     .filter((p) => p !== '未分類')
     .map((p) => `<option value="${escapeHtml(p)}">`).join('');
-  $('#stickerGear').addEventListener('click', () => {
-    const view = $('#stickerPackListView');
-    view.hidden = !view.hidden;
-  });
   $$('[data-pack-jump]').forEach((btn) => btn.addEventListener('click', () => {
     $('#stickerPackListView').hidden = true;
     document.querySelector(`[data-pack-head="${btn.dataset.packJump}"]`)
       ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
+  $$('[data-custom-id]').forEach((btn) => {
+    let timer = null;
+    btn.addEventListener('pointerdown', () => {
+      timer = setTimeout(async () => {
+        btn.dataset.longPressed = '1';
+        const choice = prompt('長撳選項：打 1 改名、2 重新分類、3 刪除');
+        if (choice === '1') {
+          const label = prompt('新名稱？', btn.dataset.customLabel || '');
+          if (label) {
+            const { error } = await state.supabase.from('custom_stickers')
+              .update({ label }).eq('id', btn.dataset.customId);
+            toast(error ? `改唔到：${error.message}` : '改咗名');
+            await renderStickerPanel();
+          }
+        } else if (choice === '2') {
+          const pack = prompt('分類名稱？（留空即未分類）', btn.dataset.customPack || '');
+          if (pack !== null) {
+            const { error } = await state.supabase.from('custom_stickers')
+              .update({ pack: pack || null }).eq('id', btn.dataset.customId);
+            toast(error ? `分類唔到：${error.message}` : '分好類');
+            await renderStickerPanel();
+          }
+        } else if (choice === '3') {
+          if (!confirm('刪除呢個 sticker？刪咗冇得復原。')) return;
+          const path = btn.dataset.sticker.slice(7);
+          const { error } = await state.supabase.from('custom_stickers')
+            .delete().eq('id', btn.dataset.customId);
+          if (error) { toast(`刪唔到：${error.message}`); return; }
+          await state.supabase.storage.from('chat-photos').remove([path]);
+          toast('Sticker 已刪除');
+          await renderStickerPanel();
+        }
+      }, 600);
+    });
+    ['pointerup','pointerleave','pointercancel'].forEach((ev) =>
+      btn.addEventListener(ev, () => clearTimeout(timer)));
+  });
   $$('[data-sticker]').forEach((btn) => btn.addEventListener('click', async () => {
+    if (btn.dataset.longPressed) { delete btn.dataset.longPressed; return; }
     $('#stickerPanel').hidden = true;
     const id = btn.dataset.sticker;
     const label = STICKERS.find((s) => s.id === id)?.label || '自製';
@@ -2199,7 +2232,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v132）' : '通知未開啟，撳上面個掣開啟。（v132）';
+    ? '通知已開啟。（v133）' : '通知未開啟，撳上面個掣開啟。（v133）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
