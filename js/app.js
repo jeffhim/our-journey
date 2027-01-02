@@ -5,7 +5,7 @@ import {
 } from './utils.js';
 let STICKERS = [];
 let stickerSvg = () => '';
-import('./stickers.js?v=134').then((m) => {
+import('./stickers.js?v=135').then((m) => {
   STICKERS = m.STICKERS; stickerSvg = m.stickerSvg;
   const morning = STICKERS.find((x) => x.id === 'morning');
   if (morning?.img) $('#stickerAvatarImg').src = morning.img;
@@ -2232,7 +2232,7 @@ function updateNotifyStatus() {
     return;
   }
   el.textContent = Notification.permission === 'granted'
-    ? '通知已開啟。（v134）' : '通知未開啟，撳上面個掣開啟。（v134）';
+    ? '通知已開啟。（v135）' : '通知未開啟，撳上面個掣開啟。（v135）';
 }
 
 $('#notifyBtn').addEventListener('click', async () => {
